@@ -1,0 +1,49 @@
+\documentclass[11pt,a4paper,oneside]{article}
+
+\usepackage[italian]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+
+\title{Space and time adaptivity}
+\author{
+  Filippo Barbari\\
+  11045039
+  \and
+  Lorenzo Maria Calzoni\\
+  10851104
+  \and
+  Corrado Sciancalepore\\
+  10766803
+}
+
+\begin{document}
+
+\maketitle
+
+\section{Problem formulation}
+
+Given the heat equation:
+\begin{equation}
+\begin{cases}
+    \frac{\partial u}{\partial t} - \nabla \cdot (\mu \nabla u) = f & \text{in } \Omega \times (0, T), \\
+    \mu \nabla u \cdot n = 0 & \text{on } \partial \Omega \times (0, T), \\
+    u = 0 & \text{in } \Omega \times \{ 0 \}
+\end{cases}
+\end{equation}
+
+with $\mu = 1$. The forcing term $f$ is a sequence of impulses, localized in space and time, defined by the following expressions:
+
+\begin{equation}
+    \begin{aligned}
+    f(x,t) &= g(t) \cdot h(x), \\
+    g(t) &= \frac{\exp (-a \cos (2 N \pi t))}{\exp (a)} , \\
+    h(x) &= \exp \left(- \frac{(x - x_0)^2}{\sigma^2} \right) ,
+    \end{aligned}
+\end{equation}
+
+with $a > 0$, $N \in \mathbb{N}$, $x_0 \in \Omega$ and $\sigma > 0$.
+
+\end{document}
