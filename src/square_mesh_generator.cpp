@@ -1,0 +1,47 @@
+#include <deal.II/grid/grid_generator.h>
+#include <deal.II/grid/grid_out.h>
+#include <deal.II/grid/grid_tools.h>
+#include <deal.II/grid/tria.h>
+
+#include <iostream>
+
+using namespace dealii;
+
+int main(int argc, const char **argv) {
+  if (argc != 3) {
+    std::cerr
+        << "Usage: square_mesh_generator <size> <num_subdivisions_per_side>\n";
+    std::exit(EXIT_FAILURE);
+    return -1;
+  }
+
+  const double size = strtod(argv[1], NULL);
+  const unsigned int num_subdivisions_per_side =
+      static_cast<size_t>(atoi(argv[2]));
+
+  if (size <= 0.0) {
+    std::cerr << "Negative domain size not allowed.\n";
+    std::exit(EXIT_FAILURE);
+    return -1;
+  }
+
+  if (num_subdivisions_per_side == 0) {
+    std::cerr << "Zero cells per side not allowed.\n";
+    std::exit(EXIT_FAILURE);
+    return -1;
+  }
+
+  Triangulation<2> triangulation;
+
+  GridGenerator::subdivided_hyper_rectangle(
+      triangulation, {num_subdivisions_per_side, num_subdivisions_per_side},
+      Point<2>(0.0, 0.0), Point<2>(size, size));
+
+  GridGenerator::convert_hypercube_to_simplex_mesh(triangulation,
+                                                   triangulation);
+
+  GridOut grid_out;
+  grid_out.write_vtk(triangulation, std::cout);
+
+  return 0;
+}
