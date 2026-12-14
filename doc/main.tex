@@ -1,11 +1,14 @@
 \documentclass[11pt,a4paper,oneside]{article}
 
-\usepackage[italian]{babel}
+\usepackage[english]{babel}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath}
 \usepackage{amsfonts}
+\usepackage{biblatex}
+
+\addbibresource{main.bib}
 
 \title{Space and time adaptivity}
 \author{
@@ -25,9 +28,11 @@
 
 \section{Problem formulation}
 
+\subsection{Strong formulation}
+
 Given the heat equation:
 \begin{equation}
-\begin{cases}
+    \begin{cases}
     \frac{\partial u}{\partial t} - \nabla \cdot (\mu \nabla u) = f & \text{in } \Omega \times (0, T), \\
     \mu \nabla u \cdot n = 0 & \text{on } \partial \Omega \times (0, T), \\
     u = 0 & \text{in } \Omega \times \{ 0 \}
@@ -45,5 +50,28 @@ with $\mu = 1$. The forcing term $f$ is a sequence of impulses, localized in spa
 \end{equation}
 
 with $a > 0$, $N \in \mathbb{N}$, $x_0 \in \Omega$ and $\sigma > 0$.
+
+\subsection{Weak formulation}
+TODO
+
+\subsection{Galerkin formulation}
+TODO
+
+\section{The adaptive scheme}
+
+The solver of this project is an implementation of the method proposed in \cite{Picasso1998}...
+
+\section{Implementation}
+TODO
+
+\section{Evaluation}
+
+\subsection{Correctness}
+TODO
+
+\subsection{Performance}
+TODO
+
+\printbibliography
 
 \end{document}
