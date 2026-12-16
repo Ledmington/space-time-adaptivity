@@ -41,7 +41,7 @@ int main(int argc, const char **argv) {
                                                    triangulation);
 
   GridOut grid_out;
-  grid_out.write_vtk(triangulation, std::cout);
+  grid_out.write_msh(triangulation, std::cout);
 
   return 0;
 }
