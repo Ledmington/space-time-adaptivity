@@ -227,10 +227,16 @@ Heat::output() const
   const std::filesystem::path mesh_path(mesh_file_name);
   const std::string output_file_name = "output-" + mesh_path.stem().string();
 
+  // Pad the timestep index with zeros so that all files have the same width.
+  const unsigned int n_timesteps =
+    static_cast<unsigned int>(std::ceil(T / delta_t));
+  const unsigned int n_digits = Utilities::needed_digits(n_timesteps);
+
   data_out.write_vtu_with_pvtu_record(/* folder = */ "./",
                                       /* basename = */ output_file_name,
                                       /* index = */ timestep_number,
-                                      MPI_COMM_WORLD);
+                                      MPI_COMM_WORLD,
+                                      /* n_digits_for_counter = */ n_digits);
 }
 
 void
