@@ -69,16 +69,31 @@ main(int argc, char *argv[])
       return 1;
     }
 
+  const unsigned int degree = 1;
+  const double T = 1.0;
+  const double theta = 0.0;
+  const double delta_t = 0.0025;
+  const double a = 5.0;
+  const unsigned int N = 5;
+  const Point<dim> x0(0.5, 0.5);
+  const double sigma = 0.1;
+
   const auto mu = [](const Point<dim> & /*p*/) { return 0.1; };
-  const auto f  = [](const Point<dim>  &/*p*/, const double  &/*t*/) {
-    return 0.0;
+  const auto g  = [a, N](const double &t) {
+    return std::exp(-a * std::cos(2 * N * M_PI * t)) / std::exp(a);
+  };
+  const auto h  = [&x0, sigma](const Point<dim> &x) {
+    return std::exp(- (x - x0).norm_square() / std::pow(sigma, 2));
+  };
+  const auto f  = [&g, &h](const Point<dim> &x, const double &t) {
+    return g(t) * h(x);
   };
 
-  Heat problem(/*mesh_filename = */ mesh_file_name,
-               /* degree = */ 1,
-               /* T = */ 1.0,
-               /* theta = */ 0.0,
-               /* delta_t = */ 0.0025,
+  Heat problem(mesh_file_name,
+               degree,
+               T,
+               theta,
+               delta_t,
                mu,
                f);
 
