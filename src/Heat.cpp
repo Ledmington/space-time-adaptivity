@@ -123,7 +123,9 @@ Heat::assemble()
   for (const auto &cell : dof_handler.active_cell_iterators())
     {
       if (!cell->is_locally_owned())
-        continue;
+        {
+          continue;
+        }
 
       fe_values.reinit(cell);
 
