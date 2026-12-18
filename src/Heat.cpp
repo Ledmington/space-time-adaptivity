@@ -141,36 +141,31 @@ void Heat::assemble() {
             for (unsigned int i = 0; i < dofs_per_cell; ++i) {
                 for (unsigned int j = 0; j < dofs_per_cell; ++j) {
                     // Time derivative.
-                    cell_matrix(i, j) += (1.0 / delta_t) *              //
-                                         fe_values.shape_value(i, q) *  //
-                                         fe_values.shape_value(j, q) *  //
-                                         fe_values.JxW(q);
+                    cell_matrix(i, j) +=
+                        (1.0 / delta_t) * fe_values.shape_value(i, q) *
+                        fe_values.shape_value(j, q) * fe_values.JxW(q);
 
                     // Diffusion.
                     cell_matrix(i, j) +=
-                        theta * mu *                                  //
-                        scalar_product(fe_values.shape_grad(i, q),    //
-                                       fe_values.shape_grad(j, q)) *  //
+                        theta * mu *
+                        scalar_product(fe_values.shape_grad(i, q),
+                                       fe_values.shape_grad(j, q)) *
                         fe_values.JxW(q);
                 }
 
                 // Time derivative.
-                cell_rhs(i) += (1.0 / delta_t) *              //
-                               fe_values.shape_value(i, q) *  //
-                               solution_old_values[q] *       //
-                               fe_values.JxW(q);
+                cell_rhs(i) += (1.0 / delta_t) * fe_values.shape_value(i, q) *
+                               solution_old_values[q] * fe_values.JxW(q);
 
                 // Diffusion.
-                cell_rhs(i) -= (1.0 - theta) * mu *                        //
-                               scalar_product(fe_values.shape_grad(i, q),  //
-                                              solution_old_grads[q]) *     //
+                cell_rhs(i) -= (1.0 - theta) * mu *
+                               scalar_product(fe_values.shape_grad(i, q),
+                                              solution_old_grads[q]) *
                                fe_values.JxW(q);
 
                 // Forcing term.
-                cell_rhs(i) +=
-                    (theta * f_new_loc + (1.0 - theta) * f_old_loc) *  //
-                    fe_values.shape_value(i, q) *                      //
-                    fe_values.JxW(q);
+                cell_rhs(i) += (theta * f_new_loc + (1.0 - theta) * f_old_loc) *
+                               fe_values.shape_value(i, q) * fe_values.JxW(q);
             }
         }
 
