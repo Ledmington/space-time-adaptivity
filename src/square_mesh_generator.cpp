@@ -33,12 +33,10 @@ int main(int argc, const char **argv) {
 
     Triangulation<2> triangulation;
 
-    GridGenerator::subdivided_hyper_rectangle(
+    // Each square is split into 2 triangles, so h = size / N
+    GridGenerator::subdivided_hyper_rectangle_with_simplices(
         triangulation, {num_subdivisions_per_side, num_subdivisions_per_side},
         Point<2>(0.0, 0.0), Point<2>(size, size));
-
-    GridGenerator::convert_hypercube_to_simplex_mesh(triangulation,
-                                                     triangulation);
 
     GridOut grid_out;
     grid_out.write_msh(triangulation, std::cout);
