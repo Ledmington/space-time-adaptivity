@@ -62,6 +62,7 @@ int main(int argc, char *argv[]) {
     const double a = 5.0;
     const unsigned int N = 5;
     const double sigma = 0.1;
+    const double mu = 0.1;
 
     Triangulation<dim> mesh_serial;
     {
@@ -73,12 +74,10 @@ int main(int argc, char *argv[]) {
     // Center the gaussian of the forcing term at the center of the domain
     const Point<dim> x0 = GridTools::compute_bounding_box(mesh_serial).center();
 
-    const auto mu = [](const Point<dim> & /*p*/) { return 0.1; };
-
     {
         const double h = GridTools::minimal_cell_diameter(mesh_serial);
         if (theta < 0.5 &&
-            delta_t >= (2.0 * h * h) / ((1.0 - 2.0 * theta) * mu(x0))) {
+            delta_t >= (2.0 * h * h) / ((1.0 - 2.0 * theta) * mu)) {
             std::cout << "===============================================\n";
             std::cout
                 << " WARNING: Your chosen values of theta, delta_t, mu and h "

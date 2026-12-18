@@ -57,7 +57,7 @@ class Heat {
     // Constructor.
     Heat(const std::string &mesh_file_name_, const unsigned int &r_,
          const double &T_, const double &theta_, const double &delta_t_,
-         const std::function<double(const Point<dim> &)> &mu_,
+         const double &mu_,
          const std::function<double(const Point<dim> &, const double &)> &f_)
         : mesh_file_name(mesh_file_name_),
           r(r_),
@@ -109,7 +109,7 @@ class Heat {
     unsigned int timestep_number = 0;
 
     // Diffusion coefficient.
-    std::function<double(const Point<dim> &)> mu;
+    const double mu;
 
     // Forcing term.
     std::function<double(const Point<dim> &, const double &)> f;

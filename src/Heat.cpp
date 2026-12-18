@@ -134,8 +134,6 @@ void Heat::assemble() {
         fe_values.get_function_gradients(solution, solution_old_grads);
 
         for (unsigned int q = 0; q < n_q; ++q) {
-            const double mu_loc = mu(fe_values.quadrature_point(q));
-
             const double f_old_loc =
                 f(fe_values.quadrature_point(q), time - delta_t);
             const double f_new_loc = f(fe_values.quadrature_point(q), time);
@@ -150,7 +148,7 @@ void Heat::assemble() {
 
                     // Diffusion.
                     cell_matrix(i, j) +=
-                        theta * mu_loc *                              //
+                        theta * mu *                                  //
                         scalar_product(fe_values.shape_grad(i, q),    //
                                        fe_values.shape_grad(j, q)) *  //
                         fe_values.JxW(q);
@@ -163,7 +161,7 @@ void Heat::assemble() {
                                fe_values.JxW(q);
 
                 // Diffusion.
-                cell_rhs(i) -= (1.0 - theta) * mu_loc *                    //
+                cell_rhs(i) -= (1.0 - theta) * mu *                        //
                                scalar_product(fe_values.shape_grad(i, q),  //
                                               solution_old_grads[q]) *     //
                                fe_values.JxW(q);
