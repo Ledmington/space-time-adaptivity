@@ -61,12 +61,21 @@ int main(int argc, char *argv[]) {
     const double delta_t = 0.0025;
     const double a = 5.0;
     const unsigned int N = 5;
-    const Point<dim> x0(0.5, 0.5, 0.5);
     const double sigma = 0.1;
+
+    Triangulation<dim> mesh_serial;
+    {
+        GridIn<dim> grid_in;
+        grid_in.attach_triangulation(mesh_serial);
+        std::ifstream mesh_file(mesh_file_name);
+        grid_in.read_msh(mesh_file);
+    }
+    // Center the gaussian of the forcing term at the center of the domain
+    const Point<dim> x0 = GridTools::compute_bounding_box(mesh_serial).center();
 
     const auto mu = [](const Point<dim> & /*p*/) { return 0.1; };
     const auto g = [a, N](const double &t) {
-        return std::exp(-a * std::cos(2 * N * M_PI * t)) / std::exp(a);
+        return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a);
     };
     const auto h = [&x0, sigma](const Point<dim> &x) {
         return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2));

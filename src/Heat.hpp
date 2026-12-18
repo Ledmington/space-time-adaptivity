@@ -34,7 +34,7 @@ using namespace dealii;
 class Heat {
    public:
     // Physical dimension (1D, 2D, 3D)
-    static constexpr unsigned int dim = 3;
+    static constexpr unsigned int dim = 2;
 
     // Initial condition.
     class FunctionU0 : public Function<dim> {
@@ -46,9 +46,11 @@ class Heat {
         virtual double value(
             const Point<dim> &p,
             const unsigned int /*component*/ = 0) const override {
-            return p[0] * (1.0 - p[0]) *  //
-                   p[1] * (1.0 - p[1]) *  //
-                   p[2] * (1.0 - p[2]);
+            double s = 1.0;
+            for (size_t i{0}; i < dim; i++) {
+                s *= p[i] * (1.0 - p[i]);
+            }
+            return s;
         }
     };
 
