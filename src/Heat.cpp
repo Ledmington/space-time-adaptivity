@@ -1,5 +1,7 @@
 #include "Heat.hpp"
 
+#include <chrono>
+
 void Heat::setup() {
     pcout << "===============================================" << std::endl;
 
@@ -186,7 +188,8 @@ void Heat::assemble() {
     // Homogeneous Neumann boundary conditions: we do nothing.
 }
 
-void Heat::solve_linear_system() {
+// Returns the number of solver iterations
+size_t Heat::solve_linear_system() {
     TrilinosWrappers::PreconditionSSOR preconditioner;
     preconditioner.initialize(
         system_matrix, TrilinosWrappers::PreconditionSSOR::AdditionalData(1.0));
@@ -198,7 +201,8 @@ void Heat::solve_linear_system() {
     SolverCG<TrilinosWrappers::MPI::Vector> solver(solver_control);
 
     solver.solve(system_matrix, solution_owned, system_rhs, preconditioner);
-    pcout << solver_control.last_step() << " CG iterations" << std::endl;
+
+    return solver_control.last_step();
 }
 
 void Heat::output() const {
@@ -252,17 +256,42 @@ void Heat::run() {
         time += delta_t;
         ++timestep_number;
 
-        pcout << "Timestep " << std::setw(3) << timestep_number
-              << ", time = " << std::setw(4) << std::fixed
-              << std::setprecision(2) << time << " : ";
-
+        auto start = std::chrono::high_resolution_clock::now();
         assemble();
-        solve_linear_system();
+        const double assemble_time =
+            static_cast<double>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::high_resolution_clock::now() - start)
+                    .count()) /
+            1'000'000'000.0;
+
+        start = std::chrono::high_resolution_clock::now();
+        const size_t cg_iterations = solve_linear_system();
+        const double solve_time =
+            static_cast<double>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::high_resolution_clock::now() - start)
+                    .count()) /
+            1'000'000'000.0;
 
         // Perform parallel communication to update the ghost values of the
         // solution vector.
         solution = solution_owned;
 
+        start = std::chrono::high_resolution_clock::now();
         output();
+        const double output_time =
+            static_cast<double>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::high_resolution_clock::now() - start)
+                    .count()) /
+            1'000'000'000.0;
+
+        pcout << "Timestep " << std::setw(3) << timestep_number
+              << " | time = " << std::setw(5) << std::fixed
+              << std::setprecision(3) << time << " | " << std::setw(2)
+              << cg_iterations << " CG iterations | Assemble: " << assemble_time
+              << "s | Solve: " << solve_time << "s | Output: " << output_time
+              << "s\n";
     }
 }

@@ -82,7 +82,7 @@ class Heat {
     void assemble();
 
     // System solution.
-    void solve_linear_system();
+    size_t solve_linear_system();
 
     // Output.
     void output() const;
