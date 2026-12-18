@@ -74,6 +74,19 @@ int main(int argc, char *argv[]) {
     const Point<dim> x0 = GridTools::compute_bounding_box(mesh_serial).center();
 
     const auto mu = [](const Point<dim> & /*p*/) { return 0.1; };
+
+    {
+        const double h = GridTools::minimal_cell_diameter(mesh_serial);
+        if (theta < 0.5 &&
+            delta_t >= (2.0 * h * h) / ((1.0 - 2.0 * theta) * mu(x0))) {
+            std::cout << "===============================================\n";
+            std::cout
+                << " WARNING: Your chosen values of theta, delta_t, mu and h "
+                   "produce an unstable method!!!\n";
+            std::cout << "===============================================\n";
+        }
+    }
+
     const auto g = [a, N](const double &t) {
         return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a);
     };
