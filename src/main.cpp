@@ -7,7 +7,8 @@ void print_usage(std::ostream &out, const char *program_name) {
         << "\n"
         << "Options:\n"
         << "  -i, --input <file>        Mesh file to read (required)\n"
-        << "  -o, --output <directory>  Directory where to place the output files\n"
+        << "  -o, --output <directory>  Directory where to place the output "
+           "files\n"
         << "                            (created if missing, default: output)\n"
         << "  -h, --help                Show this help message and exit\n";
 }
@@ -89,13 +90,15 @@ int main(int argc, char *argv[]) {
         std::ifstream mesh_file(mesh_file_name);
         grid_in.read_msh(mesh_file);
     }
+    const BoundingBox<dim, double> domain_bounding_box =
+        GridTools::compute_bounding_box(mesh_serial);
     // Center the gaussian of the forcing term at the center of the domain
-    const Point<dim> x0 = GridTools::compute_bounding_box(mesh_serial).center();
+    const Point<dim> x0 = domain_bounding_box.center();
 
+    const double min_cell_size = GridTools::minimal_cell_diameter(mesh_serial);
     {
-        const double h = GridTools::minimal_cell_diameter(mesh_serial);
-        if (theta < 0.5 &&
-            delta_t >= (2.0 * h * h) / ((1.0 - 2.0 * theta) * mu)) {
+        if (theta < 0.5 && delta_t >= (2.0 * min_cell_size * min_cell_size) /
+                                          ((1.0 - 2.0 * theta) * mu)) {
             std::cout << "===============================================\n";
             std::cout
                 << " WARNING: Your chosen values of theta, delta_t, mu and h "
@@ -104,12 +107,33 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    std::cout << "===============================================\n";
+    std::cout << "Mesh file       : '" << mesh_file_name << "'\n";
+    std::cout << "Output directory: '" << output_directory_name << "'\n";
+    std::cout << " r              : " << degree << "\n";
+    std::cout << " T              : " << T << "\n";
+    std::cout << " theta          : " << theta << "\n";
+    std::cout << " delta_t        : " << delta_t << "\n";
+    std::cout << " a              : " << a << "\n";
+    std::cout << " N              : " << N << "\n";
+    std::cout << " sigma          : " << sigma << "\n";
+    std::cout << " mu             : " << mu << "\n";
+    std::cout << " x0             : (" << x0 << ")\n";
+    std::cout << " h              : " << min_cell_size << "\n";
+    std::cout << " domain         : ("
+              << domain_bounding_box.get_boundary_points().first << ") - ("
+              << domain_bounding_box.get_boundary_points().second << ")\n";
+    std::cout << "===============================================\n";
+
+    // Time forcing component
     const auto g = [a, N](const double &t) {
         return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a);
     };
+    // Space forcing component
     const auto h = [&x0, sigma](const Point<dim> &x) {
         return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2));
     };
+    // Complete forcing component
     const auto f = [&g, &h](const Point<dim> &x, const double &t) {
         return g(t) * h(x);
     };
