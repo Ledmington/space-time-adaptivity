@@ -68,6 +68,11 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    if (is_root) {
+        std::filesystem::create_directories(output_directory_name);
+    }
+    MPI_Barrier(MPI_COMM_WORLD);
+
     const unsigned int degree = 1;
     const double T = 1.0;
     const double theta = 0.0;
