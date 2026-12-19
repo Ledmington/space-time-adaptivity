@@ -8,27 +8,16 @@ void print_usage(std::ostream &out, const char *program_name) {
         << "\n"
         << "Options:\n"
         << " -i, --input <file>            Mesh file to read (required)\n"
-        << " -o, --output <directory>      Directory where to place the output "
-           "files\n"
-        << "                                (created if missing, default: "
-           "output)\n"
-        << "     --degree <int>            Polynomial degree r >= 1 (default: "
-           "1)\n"
+        << " -o, --output <directory>      Directory where to place the output files\n"
+        << "                                (created if missing, default: output)\n"
+        << "     --degree <int>            Polynomial degree r >= 1 (default: 1)\n"
         << " -T, --end-time <real>         Final time, > 0 (default: 1.0)\n"
-        << "     --theta <real>            Theta-method parameter in [0, 1] "
-           "(default: 1.0)\n"
+        << "     --theta <real>            Theta-method parameter in [0, 1] (default: 1.0)\n"
         << "     --delta-t <real>          Time step, > 0 (default: 0.0025)\n"
-        << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time "
-           "pulses "
-           "(default: 5.0)\n"
-        << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, "
-           ">= "
-           "0 "
-           "(default: 5)\n"
-        << "     --sigma <real>            Forcing term: gaussian width, > 0 "
-           "(default: 0.1)\n"
-        << "     --mu <real>               Diffusion coefficient, > 0 "
-           "(default: 0.1)\n"
+        << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time pulses (default: 5.0)\n"
+        << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, >= 0 (default: 5)\n"
+        << "     --sigma <real>            Forcing term: gaussian width, > 0 (default: 0.1)\n"
+        << "     --mu <real>               Diffusion coefficient, > 0 (default: 0.1)\n"
         << " -h, --help                    Show this help message and exit\n"
         << "\n";
 }
@@ -64,8 +53,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "-i" || arg == "--input") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -74,8 +62,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "-o" || arg == "--output") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -84,8 +71,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "--degree") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -94,8 +80,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "-T" || arg == "--end-time") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -104,8 +89,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "--theta") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -114,8 +98,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "--delta-t") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -124,8 +107,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "-a" || arg == "--pulse-sharpness") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -134,8 +116,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "-N" || arg == "--pulse-frequency") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -144,8 +125,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "--sigma") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -154,8 +134,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "--mu") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -247,19 +226,16 @@ int main(int argc, char *argv[]) {
         std::ifstream mesh_file(mesh_file_name);
         grid_in.read_msh(mesh_file);
     }
-    const BoundingBox<dim, double> domain_bounding_box =
-        GridTools::compute_bounding_box(mesh_serial);
+    const BoundingBox<dim, double> domain_bounding_box = GridTools::compute_bounding_box(mesh_serial);
     // Center the gaussian of the forcing term at the center of the domain
     const Point<dim> x0 = domain_bounding_box.center();
 
     const double min_cell_size = GridTools::minimal_cell_diameter(mesh_serial);
     {
-        if (theta < 0.5 && delta_t >= (2.0 * min_cell_size * min_cell_size) /
-                                          ((1.0 - 2.0 * theta) * mu)) {
+        if (theta < 0.5 && delta_t >= (2.0 * min_cell_size * min_cell_size) / ((1.0 - 2.0 * theta) * mu)) {
             std::cout << "===============================================\n";
-            std::cout
-                << " WARNING: Your chosen values of theta, delta_t, mu and h "
-                   "produce an unstable method!!!\n";
+            std::cout << " WARNING: Your chosen values of theta, delta_t, mu and h "
+                         "produce an unstable method!!!\n";
             std::cout << "===============================================\n";
         }
     }
@@ -277,26 +253,18 @@ int main(int argc, char *argv[]) {
     std::cout << " mu             : " << mu << "\n";
     std::cout << " x0             : (" << x0 << ")\n";
     std::cout << " h              : " << min_cell_size << "\n";
-    std::cout << " domain         : ("
-              << domain_bounding_box.get_boundary_points().first << ") - ("
+    std::cout << " domain         : (" << domain_bounding_box.get_boundary_points().first << ") - ("
               << domain_bounding_box.get_boundary_points().second << ")\n";
     std::cout << "===============================================\n";
 
     // Time forcing component
-    const auto g = [a, N](const double &t) {
-        return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a);
-    };
+    const auto g = [a, N](const double &t) { return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a); };
     // Space forcing component
-    const auto h = [&x0, sigma](const Point<dim> &x) {
-        return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2));
-    };
+    const auto h = [&x0, sigma](const Point<dim> &x) { return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2)); };
     // Complete forcing component
-    const auto f = [&g, &h](const Point<dim> &x, const double &t) {
-        return g(t) * h(x);
-    };
+    const auto f = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
-    Heat problem(mesh_file_name, output_directory_name, degree, T, theta,
-                 delta_t, mu, f);
+    Heat problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f);
 
     problem.run();
 

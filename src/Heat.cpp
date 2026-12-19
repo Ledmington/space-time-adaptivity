@@ -24,14 +24,12 @@ void Heat::setup() {
         {
             GridTools::partition_triangulation(mpi_size, mesh_serial);
 
-            const auto construction_data = TriangulationDescription::Utilities::
-                create_description_from_triangulation(mesh_serial,
-                                                      MPI_COMM_WORLD);
+            const auto construction_data =
+                TriangulationDescription::Utilities::create_description_from_triangulation(mesh_serial, MPI_COMM_WORLD);
             mesh.create_triangulation(construction_data);
         }
 
-        pcout << "  Number of elements = " << mesh.n_global_active_cells()
-              << std::endl;
+        pcout << "  Number of elements = " << mesh.n_global_active_cells() << std::endl;
     }
 
     pcout << "-----------------------------------------------" << std::endl;
@@ -43,13 +41,11 @@ void Heat::setup() {
         fe = std::make_unique<FE_SimplexP<dim>>(r);
 
         pcout << "  Degree                     = " << fe->degree << std::endl;
-        pcout << "  DoFs per cell              = " << fe->dofs_per_cell
-              << std::endl;
+        pcout << "  DoFs per cell              = " << fe->dofs_per_cell << std::endl;
 
         quadrature = std::make_unique<QGaussSimplex<dim>>(r + 1);
 
-        pcout << "  Quadrature points per cell = " << quadrature->size()
-              << std::endl;
+        pcout << "  Quadrature points per cell = " << quadrature->size() << std::endl;
     }
 
     pcout << "-----------------------------------------------" << std::endl;
@@ -71,12 +67,10 @@ void Heat::setup() {
         pcout << "Initializing the linear system" << std::endl;
 
         const IndexSet locally_owned_dofs = dof_handler.locally_owned_dofs();
-        const IndexSet locally_relevant_dofs =
-            DoFTools::extract_locally_relevant_dofs(dof_handler);
+        const IndexSet locally_relevant_dofs = DoFTools::extract_locally_relevant_dofs(dof_handler);
 
         pcout << "  Initializing the sparsity pattern" << std::endl;
-        TrilinosWrappers::SparsityPattern sparsity(locally_owned_dofs,
-                                                   MPI_COMM_WORLD);
+        TrilinosWrappers::SparsityPattern sparsity(locally_owned_dofs, MPI_COMM_WORLD);
         DoFTools::make_sparsity_pattern(dof_handler, sparsity);
         sparsity.compress();
 
@@ -86,8 +80,7 @@ void Heat::setup() {
         pcout << "  Initializing vectors" << std::endl;
         system_rhs.reinit(locally_owned_dofs, MPI_COMM_WORLD);
         solution_owned.reinit(locally_owned_dofs, MPI_COMM_WORLD);
-        solution.reinit(locally_owned_dofs, locally_relevant_dofs,
-                        MPI_COMM_WORLD);
+        solution.reinit(locally_owned_dofs, locally_relevant_dofs, MPI_COMM_WORLD);
     }
 }
 
@@ -99,8 +92,7 @@ void Heat::assemble() {
     const unsigned int n_q = quadrature->size();
 
     FEValues<dim> fe_values(*fe, *quadrature,
-                            update_values | update_gradients |
-                                update_quadrature_points | update_JxW_values);
+                            update_values | update_gradients | update_quadrature_points | update_JxW_values);
 
     // Local matrix and vector.
     FullMatrix<double> cell_matrix(dofs_per_cell, dofs_per_cell);
@@ -134,38 +126,32 @@ void Heat::assemble() {
         fe_values.get_function_gradients(solution, solution_old_grads);
 
         for (unsigned int q = 0; q < n_q; ++q) {
-            const double f_old_loc =
-                f(fe_values.quadrature_point(q), time - delta_t);
+            const double f_old_loc = f(fe_values.quadrature_point(q), time - delta_t);
             const double f_new_loc = f(fe_values.quadrature_point(q), time);
 
             for (unsigned int i = 0; i < dofs_per_cell; ++i) {
                 for (unsigned int j = 0; j < dofs_per_cell; ++j) {
                     // Time derivative.
                     cell_matrix(i, j) +=
-                        (1.0 / delta_t) * fe_values.shape_value(i, q) *
-                        fe_values.shape_value(j, q) * fe_values.JxW(q);
+                        (1.0 / delta_t) * fe_values.shape_value(i, q) * fe_values.shape_value(j, q) * fe_values.JxW(q);
 
                     // Diffusion.
-                    cell_matrix(i, j) +=
-                        theta * mu *
-                        scalar_product(fe_values.shape_grad(i, q),
-                                       fe_values.shape_grad(j, q)) *
-                        fe_values.JxW(q);
+                    cell_matrix(i, j) += theta * mu *
+                                         scalar_product(fe_values.shape_grad(i, q), fe_values.shape_grad(j, q)) *
+                                         fe_values.JxW(q);
                 }
 
                 // Time derivative.
-                cell_rhs(i) += (1.0 / delta_t) * fe_values.shape_value(i, q) *
-                               solution_old_values[q] * fe_values.JxW(q);
+                cell_rhs(i) +=
+                    (1.0 / delta_t) * fe_values.shape_value(i, q) * solution_old_values[q] * fe_values.JxW(q);
 
                 // Diffusion.
-                cell_rhs(i) -= (1.0 - theta) * mu *
-                               scalar_product(fe_values.shape_grad(i, q),
-                                              solution_old_grads[q]) *
+                cell_rhs(i) -= (1.0 - theta) * mu * scalar_product(fe_values.shape_grad(i, q), solution_old_grads[q]) *
                                fe_values.JxW(q);
 
                 // Forcing term.
-                cell_rhs(i) += (theta * f_new_loc + (1.0 - theta) * f_old_loc) *
-                               fe_values.shape_value(i, q) * fe_values.JxW(q);
+                cell_rhs(i) +=
+                    (theta * f_new_loc + (1.0 - theta) * f_old_loc) * fe_values.shape_value(i, q) * fe_values.JxW(q);
             }
         }
 
@@ -184,8 +170,7 @@ void Heat::assemble() {
 // Returns the number of solver iterations
 size_t Heat::solve_linear_system() {
     TrilinosWrappers::PreconditionSSOR preconditioner;
-    preconditioner.initialize(
-        system_matrix, TrilinosWrappers::PreconditionSSOR::AdditionalData(1.0));
+    preconditioner.initialize(system_matrix, TrilinosWrappers::PreconditionSSOR::AdditionalData(1.0));
 
     ReductionControl solver_control(/* maxiter = */ 10000,
                                     /* tolerance = */ 1.0e-16,
@@ -206,8 +191,7 @@ void Heat::output() const {
     // Add vector for parallel partition.
     std::vector<unsigned int> partition_int(mesh.n_active_cells());
     GridTools::get_subdomain_association(mesh, partition_int);
-    const Vector<double> partitioning(partition_int.begin(),
-                                      partition_int.end());
+    const Vector<double> partitioning(partition_int.begin(), partition_int.end());
     data_out.add_data_vector(partitioning, "partitioning");
 
     data_out.build_patches();
@@ -215,18 +199,15 @@ void Heat::output() const {
     const std::filesystem::path mesh_path(mesh_file_name);
     const std::string output_file_name = "output-" + mesh_path.stem().string();
 
-    const std::string output_folder =
-        (std::filesystem::path(output_directory_name) / "").string();
+    const std::string output_folder = (std::filesystem::path(output_directory_name) / "").string();
 
     // Pad the timestep index with zeros so that all files have the same width.
-    const unsigned int n_timesteps =
-        static_cast<unsigned int>(std::ceil(T / delta_t));
+    const unsigned int n_timesteps = static_cast<unsigned int>(std::ceil(T / delta_t));
     const unsigned int n_digits = Utilities::needed_digits(n_timesteps);
 
     data_out.write_vtu_with_pvtu_record(/* folder = */ output_folder,
                                         /* basename = */ output_file_name,
-                                        /* index = */ timestep_number,
-                                        MPI_COMM_WORLD,
+                                        /* index = */ timestep_number, MPI_COMM_WORLD,
                                         /* n_digits_for_counter = */ n_digits);
 }
 
@@ -254,21 +235,17 @@ void Heat::run() {
 
         auto start = std::chrono::high_resolution_clock::now();
         assemble();
-        const double assemble_time =
-            static_cast<double>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::high_resolution_clock::now() - start)
-                    .count()) /
-            1'000'000'000.0;
+        const double assemble_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                             std::chrono::high_resolution_clock::now() - start)
+                                                             .count()) /
+                                     1'000'000'000.0;
 
         start = std::chrono::high_resolution_clock::now();
         const size_t cg_iterations = solve_linear_system();
-        const double solve_time =
-            static_cast<double>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::high_resolution_clock::now() - start)
-                    .count()) /
-            1'000'000'000.0;
+        const double solve_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                          std::chrono::high_resolution_clock::now() - start)
+                                                          .count()) /
+                                  1'000'000'000.0;
 
         // Perform parallel communication to update the ghost values of the
         // solution vector.
@@ -276,18 +253,14 @@ void Heat::run() {
 
         start = std::chrono::high_resolution_clock::now();
         output();
-        const double output_time =
-            static_cast<double>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::high_resolution_clock::now() - start)
-                    .count()) /
-            1'000'000'000.0;
+        const double output_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                           std::chrono::high_resolution_clock::now() - start)
+                                                           .count()) /
+                                   1'000'000'000.0;
 
-        pcout << "Timestep " << std::setw(3) << timestep_number
-              << " | time = " << std::setw(5) << std::fixed
-              << std::setprecision(3) << time << " | " << std::setw(2)
-              << cg_iterations << " CG iterations | Assemble: " << assemble_time
-              << "s | Solve: " << solve_time << "s | Output: " << output_time
-              << "s\n";
+        pcout << "Timestep " << std::setw(3) << timestep_number << " | time = " << std::setw(5) << std::fixed
+              << std::setprecision(3) << time << " | " << std::setw(2) << cg_iterations
+              << " CG iterations | Assemble: " << assemble_time << "s | Solve: " << solve_time
+              << "s | Output: " << output_time << "s\n";
     }
 }
