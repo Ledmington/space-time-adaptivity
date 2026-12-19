@@ -3,11 +3,13 @@
 #include <string_view>
 
 void print_usage(std::ostream &out, const char *program_name) {
-    out << "Usage: " << program_name << " -i <mesh_file.msh>\n"
+    out << "Usage: " << program_name << " -i <mesh_file.msh> [-o <directory>]\n"
         << "\n"
         << "Options:\n"
-        << "  -i, --input <file>  Mesh file to read (required)\n"
-        << "  -h, --help          Show this help message and exit\n";
+        << "  -i, --input <file>        Mesh file to read (required)\n"
+        << "  -o, --output <directory>  Directory where to place the output files\n"
+        << "                            (created if missing, default: output)\n"
+        << "  -h, --help                Show this help message and exit\n";
 }
 
 int main(int argc, char *argv[]) {
@@ -19,6 +21,7 @@ int main(int argc, char *argv[]) {
     const bool is_root = Utilities::MPI::this_mpi_process(MPI_COMM_WORLD) == 0;
 
     std::string mesh_file_name;
+    std::string output_directory_name = "output";
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
@@ -38,6 +41,16 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             mesh_file_name = argv[++i];
+        } else if (arg == "-o" || arg == "--output") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            output_directory_name = argv[++i];
         } else {
             if (is_root) {
                 std::cerr << "Error: unknown option '" << arg << "'.\n\n";
@@ -96,7 +109,8 @@ int main(int argc, char *argv[]) {
         return g(t) * h(x);
     };
 
-    Heat problem(mesh_file_name, degree, T, theta, delta_t, mu, f);
+    Heat problem(mesh_file_name, output_directory_name, degree, T, theta,
+                 delta_t, mu, f);
 
     problem.run();
 
