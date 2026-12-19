@@ -1,16 +1,36 @@
 #include "Heat.hpp"
 
+#include <cstdlib>
 #include <string_view>
 
 void print_usage(std::ostream &out, const char *program_name) {
-    out << "Usage: " << program_name << " -i <mesh_file.msh> [-o <directory>]\n"
+    out << "Usage: " << program_name << " -i <mesh_file.msh> [options]\n"
         << "\n"
         << "Options:\n"
-        << "  -i, --input <file>        Mesh file to read (required)\n"
-        << "  -o, --output <directory>  Directory where to place the output "
+        << " -i, --input <file>            Mesh file to read (required)\n"
+        << " -o, --output <directory>      Directory where to place the output "
            "files\n"
-        << "                            (created if missing, default: output)\n"
-        << "  -h, --help                Show this help message and exit\n";
+        << "                                (created if missing, default: "
+           "output)\n"
+        << "     --degree <int>            Polynomial degree r >= 1 (default: "
+           "1)\n"
+        << " -T, --end-time <real>         Final time, > 0 (default: 1.0)\n"
+        << "     --theta <real>            Theta-method parameter in [0, 1] "
+           "(default: 1.0)\n"
+        << "     --delta-t <real>          Time step, > 0 (default: 0.0025)\n"
+        << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time "
+           "pulses "
+           "(default: 5.0)\n"
+        << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, "
+           ">= "
+           "0 "
+           "(default: 5)\n"
+        << "     --sigma <real>            Forcing term: gaussian width, > 0 "
+           "(default: 0.1)\n"
+        << "     --mu <real>               Diffusion coefficient, > 0 "
+           "(default: 0.1)\n"
+        << " -h, --help                    Show this help message and exit\n"
+        << "\n";
 }
 
 int main(int argc, char *argv[]) {
@@ -23,6 +43,15 @@ int main(int argc, char *argv[]) {
 
     std::string mesh_file_name;
     std::string output_directory_name = "output";
+
+    int degree = 1;
+    double T = 1.0;
+    double theta = 1.0;
+    double delta_t = 0.0025;
+    double a = 5.0;
+    int N = 5;
+    double sigma = 0.1;
+    double mu = 0.1;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
@@ -52,6 +81,86 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             output_directory_name = argv[++i];
+        } else if (arg == "--degree") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            degree = std::strtol(argv[++i], nullptr, 10);
+        } else if (arg == "-T" || arg == "--end-time") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            T = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--theta") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            theta = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--delta-t") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            delta_t = std::strtod(argv[++i], nullptr);
+        } else if (arg == "-a" || arg == "--pulse-sharpness") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            a = std::strtod(argv[++i], nullptr);
+        } else if (arg == "-N" || arg == "--pulse-frequency") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            N = std::strtol(argv[++i], nullptr, 10);
+        } else if (arg == "--sigma") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            sigma = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--mu") {
+            if (i + 1 >= argc) {
+                if (is_root) {
+                    std::cerr << "Error: option " << arg
+                              << " requires an argument.\n\n";
+                    print_usage(std::cerr, argv[0]);
+                }
+                return 1;
+            }
+            mu = std::strtod(argv[++i], nullptr);
         } else {
             if (is_root) {
                 std::cerr << "Error: unknown option '" << arg << "'.\n\n";
@@ -69,19 +178,67 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    if (degree < 1) {
+        if (is_root) {
+            std::cerr << "Error: --degree must be >= 1.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (T <= 0.0) {
+        if (is_root) {
+            std::cerr << "Error: --end-time must be > 0.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (theta < 0.0 || theta > 1.0) {
+        if (is_root) {
+            std::cerr << "Error: --theta must be in [0, 1].\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (delta_t <= 0.0) {
+        if (is_root) {
+            std::cerr << "Error: --delta-t must be > 0.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (!std::isfinite(a)) {
+        if (is_root) {
+            std::cerr << "Error: --pulse-sharpness must be finite.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (N < 0) {
+        if (is_root) {
+            std::cerr << "Error: --pulse-frequency must be >= 0.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (sigma <= 0.0) {
+        if (is_root) {
+            std::cerr << "Error: --sigma must be > 0.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+    if (mu <= 0.0) {
+        if (is_root) {
+            std::cerr << "Error: --mu must be > 0.\n\n";
+            print_usage(std::cerr, argv[0]);
+        }
+        return 1;
+    }
+
     if (is_root) {
         std::filesystem::create_directories(output_directory_name);
     }
     MPI_Barrier(MPI_COMM_WORLD);
-
-    const unsigned int degree = 1;
-    const double T = 1.0;
-    const double theta = 0.0;
-    const double delta_t = 0.0025;
-    const double a = 5.0;
-    const unsigned int N = 5;
-    const double sigma = 0.1;
-    const double mu = 0.1;
 
     Triangulation<dim> mesh_serial;
     {
