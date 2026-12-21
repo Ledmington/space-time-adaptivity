@@ -159,6 +159,40 @@ TODO
 
 The solver of this project is an implementation of the method proposed in \cite{Picasso1998}...
 
+% NOTES (to be rewritten): simplification of (2.11) in \cite{Picasso1998}
+\paragraph{Notes: simplification of $(\eta^n_K)^2$.}
+From (2.11):
+\begin{align*}
+    (\eta^n_K)^2 = \int_{t^{n-1}}^{t^n} \Big\{ & |K| \, \Big\| \Pi^n_K \Big( f - \pdev{u_{h\tau}}{t} \Big) \Big\|^2_{0,K} \\
+    & + \frac{1}{2} \sum_{\ell \in E^n_K} |\ell| \, \| \Pi^n_\ell (J^n_\ell) \|^2_{0,\ell} \Big\} \, dt
+\end{align*}
+$\Pi^n_K v$ is constant on $(t^{n-1},t^n) \times K$:
+\begin{align*}
+    \Big\| \Pi^n_K \Big( f - \pdev{u_{h\tau}}{t} \Big) \Big\|^2_{0,K}
+    = |K| \Big( \Pi^n_K \Big( f - \pdev{u_{h\tau}}{t} \Big) \Big)^2
+\end{align*}
+$\Pi^n_\ell v$ is constant on $(t^{n-1},t^n) \times \ell$:
+\begin{align*}
+    \| \Pi^n_\ell (J^n_\ell) \|^2_{0,\ell} = |\ell| \big( \Pi^n_\ell (J^n_\ell) \big)^2
+\end{align*}
+The integrand does not depend on $t$:
+\begin{align*}
+    (\eta^n_K)^2 = (t^n - t^{n-1}) \Big\{ & |K|^2 \Big( \Pi^n_K \Big( f - \pdev{u_{h\tau}}{t} \Big) \Big)^2 \\
+    & + \frac{1}{2} \sum_{\ell \in E^n_K} |\ell|^2 \big( \Pi^n_\ell (J^n_\ell) \big)^2 \Big\}
+\end{align*}
+Cell term: $\pdev{u_{h\tau}}{t} = \frac{u^n_h - u^{n-1}_h}{t^n - t^{n-1}}$ on $(t^{n-1},t^n)$, so
+\begin{align*}
+    & |K| \, \Pi^n_K \Big( f - \pdev{u_{h\tau}}{t} \Big) \\
+    & = \int_K \Big( \frac{1}{t^n - t^{n-1}} \int_{t^{n-1}}^{t^n} f \, dt - \frac{u^n_h - u^{n-1}_h}{t^n - t^{n-1}} \Big) dx
+\end{align*}
+(time integral of $f$ with the trapezoidal rule: $\approx \frac{1}{2}(f(\cdot,t^{n-1}) + f(\cdot,t^n))$).
+
+Edge term: with P1 elements $J^n_\ell$ is constant on $\ell$ and in $t$, so $\Pi^n_\ell (J^n_\ell) = J^n_\ell$ and
+\begin{align*}
+    \frac{1}{2} \sum_{\ell \in E^n_K} |\ell|^2 (J^n_\ell)^2 = \sum_{\ell \in E^n_K} \frac{|\ell|}{2} \int_\ell (J^n_\ell)^2 \, ds
+\end{align*}
+which is \texttt{KellyErrorEstimator} with $c_F = h_F / (2p)$, $p = 1$ (strategy \texttt{face\_diameter\_over\_twice\_max\_degree}), squared.
+
 \section{Implementation}
 TODO
 
