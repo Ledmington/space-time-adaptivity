@@ -73,6 +73,18 @@ class Heat {
     void run();
 
    protected:
+    // Space component of the error estimator
+    double compute_eta_squared() const;
+
+    // Time component (gradient-related) of the error estimator
+    double compute_epsilon_squared() const;
+
+    // Time component (forcing term-related) of the error estimator
+    double compute_gamma_squared() const;
+
+    // Computes common term in left-bound and right-bound
+    double compute_grad_norm_squared() const;
+
     // Initialization.
     void setup();
 
@@ -101,7 +113,7 @@ class Heat {
     const double theta;
 
     // Time step.
-    const double delta_t;
+    double delta_t;
 
     // Current time.
     double time = 0.0;
@@ -144,6 +156,9 @@ class Heat {
 
     // System solution, with ghost elements.
     TrilinosWrappers::MPI::Vector solution;
+
+    // Solution at the previous time step u_h^{n-1}, with ghost elements.
+    TrilinosWrappers::MPI::Vector solution_old;
 
     // Output stream for process 0.
     ConditionalOStream pcout;
