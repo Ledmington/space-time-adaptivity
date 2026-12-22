@@ -313,10 +313,10 @@ void Heat::run() {
 
         // Compute (eta^n)^2
         const double eta_n_2 = compute_eta_squared();
-        
+
         // Compute (epsilon^n)^2
         const double epsilon_n_2 = compute_epsilon_squared();
-        
+
         // Compute (gamma^n)^2
         const double gamma_n_2 = compute_gamma_squared();
 

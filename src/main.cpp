@@ -278,7 +278,7 @@ int main(int argc, char *argv[]) {
     std::cout << " x0             : (" << x0 << ")\n";
     std::cout << " h              : " << min_cell_size << "\n";
     std::cout << " domain         : (" << domain_bounding_box.get_boundary_points().first << ") - ("
-    << domain_bounding_box.get_boundary_points().second << ")\n";
+              << domain_bounding_box.get_boundary_points().second << ")\n";
     std::cout << " alpha          : " << alpha << "\n";
     std::cout << " tolerance      : " << tolerance << "\n";
     std::cout << " omega_eta      : " << omega_eta << "\n";
