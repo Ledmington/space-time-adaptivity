@@ -12,7 +12,6 @@ void print_usage(std::ostream &out, const char *program_name) {
         << "                                (created if missing, default: output)\n"
         << "     --degree <int>            Polynomial degree r >= 1 (default: 1)\n"
         << " -T, --end-time <real>         Final time, > 0 (default: 1.0)\n"
-        << "     --theta <real>            Theta-method parameter in [0, 1] (default: 1.0)\n"
         << "     --delta-t <real>          Time step, > 0 (default: 0.0025)\n"
         << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time pulses (default: 5.0)\n"
         << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, >= 0 (default: 5)\n"
@@ -35,7 +34,6 @@ int main(int argc, char *argv[]) {
 
     int degree = 1;
     double T = 1.0;
-    double theta = 1.0;
     double delta_t = 0.0025;
     double a = 5.0;
     int N = 5;
@@ -86,15 +84,6 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             T = std::strtod(argv[++i], nullptr);
-        } else if (arg == "--theta") {
-            if (i + 1 >= argc) {
-                if (is_root) {
-                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
-                    print_usage(std::cerr, argv[0]);
-                }
-                return 1;
-            }
-            theta = std::strtod(argv[++i], nullptr);
         } else if (arg == "--delta-t") {
             if (i + 1 >= argc) {
                 if (is_root) {
@@ -171,13 +160,6 @@ int main(int argc, char *argv[]) {
         }
         return 1;
     }
-    if (theta < 0.0 || theta > 1.0) {
-        if (is_root) {
-            std::cerr << "Error: --theta must be in [0, 1].\n\n";
-            print_usage(std::cerr, argv[0]);
-        }
-        return 1;
-    }
     if (delta_t <= 0.0) {
         if (is_root) {
             std::cerr << "Error: --delta-t must be > 0.\n\n";
@@ -231,22 +213,14 @@ int main(int argc, char *argv[]) {
     const Point<dim> x0 = domain_bounding_box.center();
 
     const double min_cell_size = GridTools::minimal_cell_diameter(mesh_serial);
-    {
-        if (theta < 0.5 && delta_t >= (2.0 * min_cell_size * min_cell_size) / ((1.0 - 2.0 * theta) * mu)) {
-            std::cout << "===============================================\n";
-            std::cout << " WARNING: Your chosen values of theta, delta_t, mu and h "
-                         "produce an unstable method!!!\n";
-            std::cout << "===============================================\n";
-        }
-    }
 
     std::cout << "===============================================\n";
     std::cout << "Mesh file       : '" << mesh_file_name << "'\n";
     std::cout << "Output directory: '" << output_directory_name << "'\n";
     std::cout << " r              : " << degree << "\n";
     std::cout << " T              : " << T << "\n";
-    std::cout << " theta          : " << theta << "\n";
-    std::cout << " delta_t        : " << delta_t << "\n";
+    std::cout << " theta          : " << Heat::theta << "\n";
+    std::cout << " delta_t        : " << delta_t << "(Implicit Euler)\n";
     std::cout << " a              : " << a << "\n";
     std::cout << " N              : " << N << "\n";
     std::cout << " sigma          : " << sigma << "\n";
@@ -264,7 +238,7 @@ int main(int argc, char *argv[]) {
     // Complete forcing component
     const auto f = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
-    Heat problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f);
+    Heat problem(mesh_file_name, output_directory_name, degree, T, delta_t, mu, f);
 
     problem.run();
 

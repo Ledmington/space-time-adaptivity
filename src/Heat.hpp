@@ -35,6 +35,7 @@ class Heat {
    public:
     // Physical dimension (1D, 2D, 3D)
     static constexpr unsigned int dim = 2;
+    static constexpr double theta = 1.0;
 
     // Initial condition.
     class FunctionU0 : public Function<dim> {
@@ -54,13 +55,12 @@ class Heat {
 
     // Constructor.
     Heat(const std::string &mesh_file_name_, const std::string &output_directory_name_, const unsigned int &r_,
-         const double &T_, const double &theta_, const double &delta_t_, const double &mu_,
+         const double &T_, const double &delta_t_, const double &mu_,
          const std::function<double(const Point<dim> &, const double &)> &f_)
         : mesh_file_name(mesh_file_name_),
           output_directory_name(output_directory_name_),
           r(r_),
           T(T_),
-          theta(theta_),
           delta_t(delta_t_),
           mu(mu_),
           f(f_),
@@ -108,9 +108,6 @@ class Heat {
 
     // Final time.
     const double T;
-
-    // Theta parameter for the theta method.
-    const double theta;
 
     // Time step.
     double delta_t;
