@@ -5,85 +5,67 @@
 #include <chrono>
 
 void Heat::setup() {
-    pcout << "===============================================" << std::endl;
+    std::cout << "===============================================" << std::endl;
 
     // Create the mesh.
     {
-        pcout << "Initializing the mesh" << std::endl;
+        std::cout << "Initializing the mesh" << std::endl;
 
-        // Read serial mesh.
-        Triangulation<dim> mesh_serial;
+        GridIn<dim> grid_in;
+        grid_in.attach_triangulation(mesh);
 
-        {
-            GridIn<dim> grid_in;
-            grid_in.attach_triangulation(mesh_serial);
+        std::ifstream mesh_file(mesh_file_name);
+        grid_in.read_msh(mesh_file);
 
-            std::ifstream mesh_file(mesh_file_name);
-            grid_in.read_msh(mesh_file);
-        }
-
-        // Copy the serial mesh into the parallel one.
-        {
-            GridTools::partition_triangulation(mpi_size, mesh_serial);
-
-            const auto construction_data =
-                TriangulationDescription::Utilities::create_description_from_triangulation(mesh_serial, MPI_COMM_WORLD);
-            mesh.create_triangulation(construction_data);
-        }
-
-        pcout << "  Number of elements = " << mesh.n_global_active_cells() << std::endl;
+        std::cout << "  Number of elements = " << mesh.n_active_cells() << std::endl;
     }
 
-    pcout << "-----------------------------------------------" << std::endl;
+    std::cout << "-----------------------------------------------" << std::endl;
 
     // Initialize the finite element space.
     {
-        pcout << "Initializing the finite element space" << std::endl;
+        std::cout << "Initializing the finite element space" << std::endl;
 
         fe = std::make_unique<FE_SimplexP<dim>>(r);
 
-        pcout << "  Degree                     = " << fe->degree << std::endl;
-        pcout << "  DoFs per cell              = " << fe->dofs_per_cell << std::endl;
+        std::cout << "  Degree                     = " << fe->degree << std::endl;
+        std::cout << "  DoFs per cell              = " << fe->dofs_per_cell << std::endl;
 
         quadrature = std::make_unique<QGaussSimplex<dim>>(r + 1);
 
-        pcout << "  Quadrature points per cell = " << quadrature->size() << std::endl;
+        std::cout << "  Quadrature points per cell = " << quadrature->size() << std::endl;
     }
 
-    pcout << "-----------------------------------------------" << std::endl;
+    std::cout << "-----------------------------------------------" << std::endl;
 
     // Initialize the DoF handler.
     {
-        pcout << "Initializing the DoF handler" << std::endl;
+        std::cout << "Initializing the DoF handler" << std::endl;
 
         dof_handler.reinit(mesh);
         dof_handler.distribute_dofs(*fe);
 
-        pcout << "  Number of DoFs = " << dof_handler.n_dofs() << std::endl;
+        std::cout << "  Number of DoFs = " << dof_handler.n_dofs() << std::endl;
     }
 
-    pcout << "-----------------------------------------------" << std::endl;
+    std::cout << "-----------------------------------------------" << std::endl;
 
     // Initialize the linear system.
     {
-        pcout << "Initializing the linear system" << std::endl;
+        std::cout << "Initializing the linear system" << std::endl;
 
-        const IndexSet locally_owned_dofs = dof_handler.locally_owned_dofs();
-        const IndexSet locally_relevant_dofs = DoFTools::extract_locally_relevant_dofs(dof_handler);
+        std::cout << "  Initializing the sparsity pattern" << std::endl;
+        DynamicSparsityPattern dsp(dof_handler.n_dofs());
+        DoFTools::make_sparsity_pattern(dof_handler, dsp);
+        sparsity_pattern.copy_from(dsp);
 
-        pcout << "  Initializing the sparsity pattern" << std::endl;
-        TrilinosWrappers::SparsityPattern sparsity(locally_owned_dofs, MPI_COMM_WORLD);
-        DoFTools::make_sparsity_pattern(dof_handler, sparsity);
-        sparsity.compress();
+        std::cout << "  Initializing the system matrix" << std::endl;
+        system_matrix.reinit(sparsity_pattern);
 
-        pcout << "  Initializing the system matrix" << std::endl;
-        system_matrix.reinit(sparsity);
-
-        pcout << "  Initializing vectors" << std::endl;
-        system_rhs.reinit(locally_owned_dofs, MPI_COMM_WORLD);
-        solution_owned.reinit(locally_owned_dofs, MPI_COMM_WORLD);
-        solution.reinit(locally_owned_dofs, locally_relevant_dofs, MPI_COMM_WORLD);
-        solution_old.reinit(locally_owned_dofs, locally_relevant_dofs, MPI_COMM_WORLD);
+        std::cout << "  Initializing vectors" << std::endl;
+        system_rhs.reinit(dof_handler.n_dofs());
+        solution.reinit(dof_handler.n_dofs());
+        solution_old.reinit(dof_handler.n_dofs());
     }
 }
 
@@ -115,10 +97,6 @@ void Heat::assemble() {
     std::vector<Tensor<1, dim>> solution_old_grads(n_q);
 
     for (const auto &cell : dof_handler.active_cell_iterators()) {
-        if (!cell->is_locally_owned()) {
-            continue;
-        }
-
         fe_values.reinit(cell);
 
         cell_matrix = 0.0;
@@ -164,24 +142,21 @@ void Heat::assemble() {
         system_rhs.add(dof_indices, cell_rhs);
     }
 
-    system_matrix.compress(VectorOperation::add);
-    system_rhs.compress(VectorOperation::add);
-
     // Homogeneous Neumann boundary conditions: we do nothing.
 }
 
 // Returns the number of solver iterations
 size_t Heat::solve_linear_system() {
-    TrilinosWrappers::PreconditionSSOR preconditioner;
-    preconditioner.initialize(system_matrix, TrilinosWrappers::PreconditionSSOR::AdditionalData(1.0));
+    PreconditionSSOR<SparseMatrix<double>> preconditioner;
+    preconditioner.initialize(system_matrix, /* omega = */ 1.0);
 
     ReductionControl solver_control(/* maxiter = */ 10000,
                                     /* tolerance = */ 1.0e-16,
                                     /* reduce = */ 1.0e-6);
 
-    SolverCG<TrilinosWrappers::MPI::Vector> solver(solver_control);
+    SolverCG<Vector<double>> solver(solver_control);
 
-    solver.solve(system_matrix, solution_owned, system_rhs, preconditioner);
+    solver.solve(system_matrix, solution, system_rhs, preconditioner);
 
     return solver_control.last_step();
 }
@@ -191,27 +166,21 @@ void Heat::output() const {
 
     data_out.add_data_vector(dof_handler, solution, "solution");
 
-    // Add vector for parallel partition.
-    std::vector<unsigned int> partition_int(mesh.n_active_cells());
-    GridTools::get_subdomain_association(mesh, partition_int);
-    const Vector<double> partitioning(partition_int.begin(), partition_int.end());
-    data_out.add_data_vector(partitioning, "partitioning");
-
     data_out.build_patches();
 
     const std::filesystem::path mesh_path(mesh_file_name);
     const std::string output_file_name = "output-" + mesh_path.stem().string();
 
-    const std::string output_folder = (std::filesystem::path(output_directory_name) / "").string();
-
     // Pad the timestep index with zeros so that all files have the same width.
     const unsigned int n_timesteps = static_cast<unsigned int>(std::ceil(T / delta_t));
     const unsigned int n_digits = Utilities::needed_digits(n_timesteps);
 
-    data_out.write_vtu_with_pvtu_record(/* folder = */ output_folder,
-                                        /* basename = */ output_file_name,
-                                        /* index = */ timestep_number, MPI_COMM_WORLD,
-                                        /* n_digits_for_counter = */ n_digits);
+    const std::filesystem::path output_path =
+        std::filesystem::path(output_directory_name) /
+        (output_file_name + "_" + Utilities::int_to_string(timestep_number, n_digits) + ".vtu");
+
+    std::ofstream output_file(output_path);
+    data_out.write_vtu(output_file);
 }
 
 double Heat::compute_eta_squared() const {
@@ -230,10 +199,6 @@ double Heat::compute_eta_squared() const {
 
     double eta2 = 0.0;
     for (const auto &cell : dof_handler.active_cell_iterators()) {
-        if (!cell->is_locally_owned()) {
-            continue;
-        }
-
         fe_values.reinit(cell);
         fe_values.get_function_values(solution, u_new);
         fe_values.get_function_values(solution_old, u_old);
@@ -248,7 +213,7 @@ double Heat::compute_eta_squared() const {
         const double edge = kelly[cell->active_cell_index()];
         eta2 += delta_t * (r_K * r_K + edge * edge);
     }
-    return Utilities::MPI::sum(eta2, MPI_COMM_WORLD);
+    return eta2;
 }
 
 double Heat::compute_epsilon_squared() const {
@@ -259,10 +224,6 @@ double Heat::compute_epsilon_squared() const {
 
     double epsilon2 = 0.0;
     for (const auto &cell : dof_handler.active_cell_iterators()) {
-        if (!cell->is_locally_owned()) {
-            continue;
-        }
-
         fe_values.reinit(cell);
         fe_values.get_function_gradients(solution, grad_u_new);
         fe_values.get_function_gradients(solution_old, grad_u_old);
@@ -272,7 +233,7 @@ double Heat::compute_epsilon_squared() const {
             epsilon2 += delta_t * (delta_grad * delta_grad) * fe_values.JxW(q);
         }
     }
-    return Utilities::MPI::sum(epsilon2, MPI_COMM_WORLD);
+    return epsilon2;
 }
 
 double Heat::compute_gamma_squared() const {
@@ -281,10 +242,6 @@ double Heat::compute_gamma_squared() const {
 
     double gamma2 = 0.0;
     for (const auto &cell : dof_handler.active_cell_iterators()) {
-        if (!cell->is_locally_owned()) {
-            continue;
-        }
-
         fe_values.reinit(cell);
 
         for (unsigned int q = 0; q < n_q; ++q) {
@@ -294,7 +251,7 @@ double Heat::compute_gamma_squared() const {
             gamma2 += 0.5 * delta_t * delta_f * delta_f * fe_values.JxW(q);
         }
     }
-    return Utilities::MPI::sum(gamma2, MPI_COMM_WORLD);
+    return gamma2;
 }
 
 // int_{t^{n-1}}^{t^n} ||grad u_{h tau}(., t)||^2_{0,Omega} dt, exact (integrand is quadratic in t)
@@ -306,10 +263,6 @@ double Heat::compute_grad_norm_squared() const {
 
     double integral = 0.0;
     for (const auto &cell : dof_handler.active_cell_iterators()) {
-        if (!cell->is_locally_owned()) {
-            continue;
-        }
-
         fe_values.reinit(cell);
         fe_values.get_function_gradients(solution, grad_u_new);
         fe_values.get_function_gradients(solution_old, grad_u_old);
@@ -320,7 +273,7 @@ double Heat::compute_grad_norm_squared() const {
             integral += delta_t / 3.0 * (a * a + a * b + b * b) * fe_values.JxW(q);
         }
     }
-    return Utilities::MPI::sum(integral, MPI_COMM_WORLD);
+    return integral;
 }
 
 void Heat::run() {
@@ -328,8 +281,7 @@ void Heat::run() {
     {
         setup();
 
-        VectorTools::interpolate(dof_handler, FunctionU0(), solution_owned);
-        solution = solution_owned;
+        VectorTools::interpolate(dof_handler, FunctionU0(), solution);
         solution_old = solution;
 
         time = 0.0;
@@ -339,7 +291,7 @@ void Heat::run() {
         output();
     }
 
-    pcout << "===============================================" << std::endl;
+    std::cout << "===============================================" << std::endl;
 
     // Discretional parameters defined in (4.2)
     const double alpha = 0.5;
@@ -373,21 +325,17 @@ void Heat::run() {
                                                           .count()) /
                                   1'000'000'000.0;
 
-        // Perform parallel communication to update the ghost values of the
-        // solution vector.
-        solution = solution_owned;
-
         // Compute (eta^n)^2
         const double eta_n_2 = compute_eta_squared();
-        std::cout << "eta_n^2     : " << std::scientific << eta_n_2 << "\n";
-
+        
         // Compute (epsilon^n)^2
         const double epsilon_n_2 = compute_epsilon_squared();
-        std::cout << "epsilon_n^2 : " << std::scientific << epsilon_n_2 << "\n";
-
+        
         // Compute (gamma^n)^2
         const double gamma_n_2 = compute_gamma_squared();
-        std::cout << "gamma_n^2   : " << std::scientific << gamma_n_2 << "\n";
+
+        std::cout << " | " << std::scientific << eta_n_2 << " | " << std::scientific << epsilon_n_2 << " | "
+                  << std::scientific << gamma_n_2 << " | \n";
 
         const double time_error_estimate = 0.5 * omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
         const double space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
@@ -403,8 +351,10 @@ void Heat::run() {
 
             if (time_error_estimate < left_bound) {
                 delta_t *= 2.0;
+                std::cout << "Doubling the time step to " << delta_t << "\n";
             } else if (time_error_estimate > right_bound) {
                 delta_t /= 2.0;
+                std::cout << "Halving the time step to " << delta_t << "\n";
             } else {
                 // remesh (coarser/finer), TODO
                 std::cout << "REMESH!\n";
@@ -423,9 +373,9 @@ void Heat::run() {
                                                            .count()) /
                                    1'000'000'000.0;
 
-        pcout << "Timestep " << std::setw(3) << timestep_number << " | time = " << std::setw(5) << std::fixed
-              << std::setprecision(3) << time << " | " << std::setw(2) << cg_iterations
-              << " CG iterations | Assemble: " << assemble_time << "s | Solve: " << solve_time
-              << "s | Output: " << output_time << "s\n";
+        std::cout << "Timestep " << std::setw(3) << timestep_number << " | time = " << std::setw(5) << std::fixed
+                  << std::setprecision(3) << time << " | " << std::setw(2) << cg_iterations
+                  << " CG iterations | Assemble: " << assemble_time << "s | Solve: " << solve_time
+                  << "s | Output: " << output_time << "s\n";
     }
 }
