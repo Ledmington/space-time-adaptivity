@@ -20,6 +20,13 @@ void print_usage(std::ostream &out, const char *program_name) {
         << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, >= 0 (default: 5)\n"
         << "     --sigma <real>            Forcing term: gaussian width, > 0 (default: 0.1)\n"
         << "     --mu <real>               Diffusion coefficient, > 0 (default: 0.1)\n"
+        << "     --alpha <real>            Adaptivity: width of the error acceptance interval, in (0, 1) (default: "
+           "0.5)\n"
+        << "     --tolerance <real>        Adaptivity: relative error tolerance, > 0 (default: 1e-3)\n"
+        << "     --omega-eta <real>        Adaptivity: weight of the space error eta, in (0, 1] (default: 1.0)\n"
+        << "     --omega-epsilon <real>    Adaptivity: weight of the time error epsilon, in (0, 1] (default: 1.0)\n"
+        << "     --omega-gamma <real>      Adaptivity: weight of the forcing term error gamma, in (0, 1] (default: "
+           "1.0)\n"
         << " -h, --help                    Show this help message and exit\n"
         << "\n";
 }
@@ -38,6 +45,11 @@ int main(int argc, char *argv[]) {
     int N = 5;
     double sigma = 0.1;
     double mu = 0.1;
+    double alpha = 0.5;
+    double tolerance = 1e-3;
+    double omega_eta = 1.0;
+    double omega_epsilon = 1.0;
+    double omega_gamma = 1.0;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
@@ -115,6 +127,41 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             mu = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--alpha") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: option " << arg << " requires an argument.\n\n";
+                print_usage(std::cerr, argv[0]);
+                return 1;
+            }
+            alpha = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--tolerance") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: option " << arg << " requires an argument.\n\n";
+                print_usage(std::cerr, argv[0]);
+                return 1;
+            }
+            tolerance = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--omega-eta") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: option " << arg << " requires an argument.\n\n";
+                print_usage(std::cerr, argv[0]);
+                return 1;
+            }
+            omega_eta = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--omega-epsilon") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: option " << arg << " requires an argument.\n\n";
+                print_usage(std::cerr, argv[0]);
+                return 1;
+            }
+            omega_epsilon = std::strtod(argv[++i], nullptr);
+        } else if (arg == "--omega-gamma") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: option " << arg << " requires an argument.\n\n";
+                print_usage(std::cerr, argv[0]);
+                return 1;
+            }
+            omega_gamma = std::strtod(argv[++i], nullptr);
         } else {
             std::cerr << "Error: unknown option '" << arg << "'.\n\n";
             print_usage(std::cerr, argv[0]);
@@ -168,6 +215,31 @@ int main(int argc, char *argv[]) {
         print_usage(std::cerr, argv[0]);
         return 1;
     }
+    if (alpha <= 0.0 || alpha >= 1.0) {
+        std::cerr << "Error: --alpha must be in (0, 1).\n\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
+    }
+    if (tolerance <= 0.0) {
+        std::cerr << "Error: --tolerance must be > 0.\n\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
+    }
+    if (omega_eta <= 0.0 || omega_eta > 1.0) {
+        std::cerr << "Error: --omega-eta must be in (0, 1].\n\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
+    }
+    if (omega_epsilon <= 0.0 || omega_epsilon > 1.0) {
+        std::cerr << "Error: --omega-epsilon must be in (0, 1].\n\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
+    }
+    if (omega_gamma <= 0.0 || omega_gamma > 1.0) {
+        std::cerr << "Error: --omega-gamma must be in (0, 1].\n\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
+    }
 
     std::filesystem::create_directories(output_directory_name);
 
@@ -206,7 +278,12 @@ int main(int argc, char *argv[]) {
     std::cout << " x0             : (" << x0 << ")\n";
     std::cout << " h              : " << min_cell_size << "\n";
     std::cout << " domain         : (" << domain_bounding_box.get_boundary_points().first << ") - ("
-              << domain_bounding_box.get_boundary_points().second << ")\n";
+    << domain_bounding_box.get_boundary_points().second << ")\n";
+    std::cout << " alpha          : " << alpha << "\n";
+    std::cout << " tolerance      : " << tolerance << "\n";
+    std::cout << " omega_eta      : " << omega_eta << "\n";
+    std::cout << " omega_epsilon  : " << omega_epsilon << "\n";
+    std::cout << " omega_gamma    : " << omega_gamma << "\n";
     std::cout << "===============================================\n";
 
     // Time forcing component
@@ -216,7 +293,8 @@ int main(int argc, char *argv[]) {
     // Complete forcing component
     const auto f = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
-    Heat problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f);
+    Heat problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f, alpha, tolerance, omega_eta,
+                 omega_epsilon, omega_gamma);
 
     problem.run();
 

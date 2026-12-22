@@ -293,20 +293,6 @@ void Heat::run() {
 
     std::cout << "===============================================" << std::endl;
 
-    // Discretional parameters defined in (4.2)
-    const double alpha = 0.5;
-    assert(alpha > 0.0 && alpha < 1.0);
-    const double tolerance = 1e-6;
-    assert(tolerance > 0.0);
-
-    // Adaptive algorithm weights
-    const double omega_eta = 1.0;
-    assert(omega_eta > 0.0 && omega_eta <= 1.0);
-    const double omega_epsilon = 1.0;
-    assert(omega_epsilon > 0.0 && omega_epsilon <= 1.0);
-    const double omega_gamma = 1.0;
-    assert(omega_gamma > 0.0 && omega_gamma <= 1.0);
-
     // Time-stepping loop.
     while (time < T - 0.5 * delta_t) {
         time += delta_t;

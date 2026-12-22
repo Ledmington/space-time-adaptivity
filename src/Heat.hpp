@@ -54,7 +54,8 @@ class Heat {
     // Constructor.
     Heat(const std::string &mesh_file_name_, const std::string &output_directory_name_, const unsigned int &r_,
          const double &T_, const double &theta_, const double &delta_t_, const double &mu_,
-         const std::function<double(const Point<dim> &, const double &)> &f_)
+         const std::function<double(const Point<dim> &, const double &)> &f_, const double &alpha_,
+         const double &tolerance_, const double &omega_eta_, const double &omega_epsilon_, const double &omega_gamma_)
         : mesh_file_name(mesh_file_name_),
           output_directory_name(output_directory_name_),
           r(r_),
@@ -62,7 +63,12 @@ class Heat {
           theta(theta_),
           delta_t(delta_t_),
           mu(mu_),
-          f(f_) {}
+          f(f_),
+          alpha(alpha_),
+          tolerance(tolerance_),
+          omega_eta(omega_eta_),
+          omega_epsilon(omega_epsilon_),
+          omega_gamma(omega_gamma_) {}
 
     // Run the time-dependent simulation.
     void run();
@@ -121,6 +127,17 @@ class Heat {
 
     // Forcing term.
     std::function<double(const Point<dim> &, const double &)> f;
+
+    // Half-width of the error acceptance interval, defined in (4.2).
+    const double alpha;
+
+    // Relative error tolerance, defined in (4.2).
+    const double tolerance;
+
+    // Weights of the error estimators in the adaptive algorithm.
+    const double omega_eta;
+    const double omega_epsilon;
+    const double omega_gamma;
 
     // Triangulation.
     Triangulation<dim> mesh;
