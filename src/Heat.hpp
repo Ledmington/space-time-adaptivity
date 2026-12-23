@@ -3,16 +3,19 @@
 
 #include <deal.II/base/conditional_ostream.h>
 #include <deal.II/base/quadrature_lib.h>
-#include <deal.II/distributed/fully_distributed_tria.h>
+#include <deal.II/distributed/grid_refinement.h>
+#include <deal.II/distributed/solution_transfer.h>
+#include <deal.II/distributed/tria.h>
 #include <deal.II/dofs/dof_handler.h>
 #include <deal.II/dofs/dof_tools.h>
-#include <deal.II/fe/fe_simplex_p.h>
+#include <deal.II/fe/fe_q.h>
 #include <deal.II/fe/fe_values.h>
-#include <deal.II/fe/mapping_fe.h>
+#include <deal.II/fe/mapping_q1.h>
 #include <deal.II/grid/grid_generator.h>
 #include <deal.II/grid/grid_in.h>
 #include <deal.II/grid/grid_tools.h>
 #include <deal.II/grid/tria.h>
+#include <deal.II/lac/affine_constraints.h>
 #include <deal.II/lac/solver_cg.h>
 #include <deal.II/lac/solver_gmres.h>
 #include <deal.II/lac/trilinos_precondition.h>
@@ -85,8 +88,14 @@ class Heat {
     // Computes common term in left-bound and right-bound
     double compute_grad_norm_squared() const;
 
-    // Initialization.
+    // Initialization (mesh and finite element, called once).
     void setup();
+
+    // DoFs, constraints, matrix and vectors (called after every mesh change).
+    void setup_system();
+
+    // Refines/coarsens the mesh using eta_per_cell and transfers solution_old.
+    void adapt_mesh(const double refine_fraction, const double coarsen_fraction);
 
     // System assembly.
     void assemble();
@@ -134,7 +143,16 @@ class Heat {
     const unsigned int mpi_rank;
 
     // Triangulation.
-    parallel::fullydistributed::Triangulation<dim> mesh;
+    parallel::distributed::Triangulation<dim> mesh;
+
+    // Hanging node constraints.
+    AffineConstraints<double> constraints;
+
+    // Local space error indicator (squared), one entry per active cell.
+    mutable Vector<float> eta_per_cell;
+
+    // Maximum refinement level with respect to the initial mesh.
+    const unsigned int max_level = 5;
 
     // Finite element space.
     std::unique_ptr<FiniteElement<dim>> fe;
