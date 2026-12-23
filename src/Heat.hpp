@@ -2,20 +2,20 @@
 #define HEAT_HPP
 
 #include <deal.II/base/quadrature_lib.h>
+#include <deal.II/distributed/tria_base.h>
 #include <deal.II/dofs/dof_handler.h>
 #include <deal.II/dofs/dof_tools.h>
-#include <deal.II/fe/fe_simplex_p.h>
 #include <deal.II/fe/fe_values.h>
-#include <deal.II/fe/mapping_fe.h>
+#include <deal.II/fe/mapping.h>
 #include <deal.II/grid/grid_generator.h>
 #include <deal.II/grid/grid_in.h>
 #include <deal.II/grid/grid_tools.h>
 #include <deal.II/grid/tria.h>
-#include <deal.II/lac/dynamic_sparsity_pattern.h>
-#include <deal.II/lac/precondition.h>
+#include <deal.II/lac/affine_constraints.h>
 #include <deal.II/lac/solver_cg.h>
-#include <deal.II/lac/sparse_matrix.h>
-#include <deal.II/lac/sparsity_pattern.h>
+#include <deal.II/lac/trilinos_precondition.h>
+#include <deal.II/lac/trilinos_sparse_matrix.h>
+#include <deal.II/lac/trilinos_vector.h>
 #include <deal.II/lac/vector.h>
 #include <deal.II/numerics/data_out.h>
 #include <deal.II/numerics/matrix_tools.h>
@@ -28,7 +28,8 @@
 using namespace dealii;
 
 /**
- * Class managing the differential problem.
+ * Class managing the differential problem. The mesh-specific parts (mesh, finite element, remeshing) are left to the
+ * subclasses HeatSimplex and HeatQuad.
  */
 class Heat {
    public:
@@ -68,17 +69,31 @@ class Heat {
           tolerance(tolerance_),
           omega_eta(omega_eta_),
           omega_epsilon(omega_epsilon_),
-          omega_gamma(omega_gamma_) {}
+          omega_gamma(omega_gamma_),
+          mpi_size(Utilities::MPI::n_mpi_processes(MPI_COMM_WORLD)),
+          mpi_rank(Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)) {}
+
+    virtual ~Heat() = default;
 
     // Run the time-dependent simulation.
     void run();
 
    protected:
-    // Space component of the error estimator
-    double compute_eta_squared() const;
+    // Builds the initial mesh from mesh_file_name.
+    virtual void create_mesh() = 0;
 
-    // Time component (gradient-related) of the error estimator
-    double compute_epsilon_squared() const;
+    // Builds fe, quadrature, face_quadrature and mapping.
+    virtual void create_fe() = 0;
+
+    // Adapts the mesh to the cellwise space error indicators (lower and upper are the bounds on their sum), then
+    // calls setup_system() and moves solution_old onto the new mesh. Returns false if the mesh cannot change.
+    virtual bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) = 0;
+
+    // Space component of the error estimator, also stored cellwise in eta_cells.
+    double compute_eta_squared(Vector<double> &eta_cells) const;
+
+    // Time component (gradient-related) of the error estimator, also stored cellwise in epsilon_cells.
+    double compute_epsilon_squared(Vector<double> &epsilon_cells) const;
 
     // Time component (forcing term-related) of the error estimator
     double compute_gamma_squared() const;
@@ -89,6 +104,9 @@ class Heat {
     // Initialization.
     void setup();
 
+    // Constraints, matrix and vectors for the DoFs currently distributed on dof_handler.
+    void setup_system();
+
     // System assembly.
     void assemble();
 
@@ -96,7 +114,7 @@ class Heat {
     size_t solve_linear_system();
 
     // Output.
-    void output() const;
+    void output();
 
     // Name of the mesh.
     const std::string mesh_file_name;
@@ -139,8 +157,14 @@ class Heat {
     const double omega_epsilon;
     const double omega_gamma;
 
+    // Number of MPI processes.
+    const unsigned int mpi_size;
+
+    // Rank of the current MPI process.
+    const unsigned int mpi_rank;
+
     // Triangulation.
-    Triangulation<dim> mesh;
+    std::unique_ptr<parallel::TriangulationBase<dim>> mesh;
 
     // Finite element space.
     std::unique_ptr<FiniteElement<dim>> fe;
@@ -148,23 +172,72 @@ class Heat {
     // Quadrature formula.
     std::unique_ptr<Quadrature<dim>> quadrature;
 
-    // DoF handler.
-    DoFHandler<dim> dof_handler;
+    // Quadrature formula on the faces, for the Kelly estimator.
+    std::unique_ptr<Quadrature<dim - 1>> face_quadrature;
 
-    // Sparsity pattern of the system matrix.
-    SparsityPattern sparsity_pattern;
+    // Mapping from the reference cell.
+    std::unique_ptr<Mapping<dim>> mapping;
+
+    // DoF handler (a pointer, so that a remesh can swap in a new one).
+    std::unique_ptr<DoFHandler<dim>> dof_handler;
+
+    // Hanging node constraints (empty without local refinement).
+    AffineConstraints<double> constraints;
 
     // System matrix.
-    SparseMatrix<double> system_matrix;
+    TrilinosWrappers::SparseMatrix system_matrix;
 
     // System right-hand side.
-    Vector<double> system_rhs;
+    TrilinosWrappers::MPI::Vector system_rhs;
 
-    // System solution.
-    Vector<double> solution;
+    // System solution, without ghost elements.
+    TrilinosWrappers::MPI::Vector solution_owned;
 
-    // Solution at the previous time step u_h^{n-1}.
-    Vector<double> solution_old;
+    // System solution, with ghost elements.
+    TrilinosWrappers::MPI::Vector solution;
+
+    // Solution at the previous time step u_h^{n-1}, with ghost elements.
+    TrilinosWrappers::MPI::Vector solution_old;
+
+    // (time, .pvtu file) of every output so far, for the .pvd file.
+    std::vector<std::pair<double, std::string>> pvd_records;
+};
+
+/**
+ * Triangles from any mesh file, refined and coarsened only globally: the whole mesh is rebuilt from the file mesh
+ * refined `level` times. Every process stores the whole mesh (parallel::shared::Triangulation) and owns a part of it.
+ */
+class HeatSimplex : public Heat {
+   public:
+    using Heat::Heat;
+
+   protected:
+    void create_mesh() override;
+    void create_fe() override;
+    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) override;
+
+    // The file mesh refined globally `level` times, partitioned among the processes.
+    std::unique_ptr<parallel::TriangulationBase<dim>> build_mesh(const unsigned int &level) const;
+
+    // Mesh read from the file (refinement level 0).
+    Triangulation<dim> mesh_coarse;
+
+    // Current number of global refinements of mesh_coarse.
+    unsigned int level = 0;
+};
+
+/**
+ * Quadrilaterals with local refinement and coarsening (hanging nodes), distributed with p4est through
+ * parallel::distributed::Triangulation.
+ */
+class HeatQuad : public Heat {
+   public:
+    using Heat::Heat;
+
+   protected:
+    void create_mesh() override;
+    void create_fe() override;
+    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) override;
 };
 
 #endif

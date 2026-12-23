@@ -1,6 +1,6 @@
 #include "Heat.hpp"
 
-#include <deal.II/base/multithread_info.h>
+#include <deal.II/base/mpi.h>
 
 #include <cstdlib>
 #include <string_view>
@@ -8,8 +8,10 @@
 void print_usage(std::ostream &out, const char *program_name) {
     out << "Usage: " << program_name << " -i <mesh_file.msh> [options]\n"
         << "\n"
+        << "A mesh of triangles is refined and coarsened globally; a mesh of quadrilaterals locally, with p4est.\n"
+        << "\n"
         << "Options:\n"
-        << " -i, --input <file>            Mesh file to read (required)\n"
+        << " -i, --input <file>            Mesh file to read, all triangles or all quadrilaterals (required)\n"
         << " -o, --output <directory>      Directory where to place the output files\n"
         << "                                (created if missing, default: output)\n"
         << "     --degree <int>            Polynomial degree r >= 1 (default: 1)\n"
@@ -32,6 +34,13 @@ void print_usage(std::ostream &out, const char *program_name) {
 }
 
 int main(int argc, char *argv[]) {
+    Utilities::MPI::MPI_InitFinalize mpi_init(argc, argv);
+
+    // Only rank 0 prints messages, to avoid one copy per process.
+    if (Utilities::MPI::this_mpi_process(MPI_COMM_WORLD) != 0) {
+        std::cout.setstate(std::ios::failbit);
+    }
+
     constexpr unsigned int dim = Heat::dim;
 
     std::string mesh_file_name;
@@ -293,10 +302,21 @@ int main(int argc, char *argv[]) {
     // Complete forcing component
     const auto f = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
-    Heat problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f, alpha, tolerance, omega_eta,
-                 omega_epsilon, omega_gamma);
+    std::unique_ptr<Heat> problem;
+    if (mesh_serial.all_reference_cells_are_simplex()) {
+        std::cout << "Triangle mesh: global refinement and coarsening\n";
+        problem = std::make_unique<HeatSimplex>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f,
+                                                alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
+    } else if (mesh_serial.all_reference_cells_are_hyper_cube()) {
+        std::cout << "Quadrilateral mesh: local refinement and coarsening (p4est)\n";
+        problem = std::make_unique<HeatQuad>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f,
+                                             alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
+    } else {
+        std::cerr << "Error: the mesh must contain only triangles or only quadrilaterals.\n";
+        return 1;
+    }
 
-    problem.run();
+    problem->run();
 
     return 0;
 }
