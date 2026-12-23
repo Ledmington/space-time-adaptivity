@@ -260,7 +260,7 @@ double Heat::compute_eta_squared() const {
         }
         const double edge = kelly[cell->active_cell_index()];
         const double eta_K_2 = delta_t * (r_K * r_K + edge * edge);
-        eta_per_cell[cell->active_cell_index()] = eta_K_2;
+        eta_per_cell[cell->active_cell_index()] = static_cast<float>(eta_K_2);
         eta2 += eta_K_2;
     }
     return Utilities::MPI::sum(eta2, MPI_COMM_WORLD);
@@ -371,62 +371,30 @@ void Heat::run() {
     const double omega_gamma = 1.0;
     assert(omega_gamma > 0.0 && omega_gamma <= 1.0);
 
-    // Limits of the adaptive loop.
+    // Limits for the time step.
     const double dt_min = delta_t / 64.0;
     const double dt_max = 8.0 * delta_t;
-    const unsigned int max_it = 10;
 
-    // Time-stepping loop.
+    // Time-stepping loop: one solve per time step.
     while (time < T - 1e-10 * T) {
-        double time_error_estimate = 0.0;
-        double space_error_estimate = 0.0;
-        double left_bound = 0.0;
-        double right_bound = 0.0;
-        size_t cg_iterations = 0;
+        delta_t = std::min(delta_t, T - time);
+        time += delta_t;
 
-        for (unsigned int it = 0;; ++it) {
-            delta_t = std::min(delta_t, T - time);
-            time += delta_t;
+        assemble();
+        const size_t cg_iterations = solve_linear_system();
+        solution = solution_owned;
 
-            assemble();
-            cg_iterations = solve_linear_system();
-            solution = solution_owned;
+        // Error estimates.
+        const double eta_n_2 = compute_eta_squared();
+        const double epsilon_n_2 = compute_epsilon_squared();
+        const double gamma_n_2 = compute_gamma_squared();
 
-            const double eta_n_2 = compute_eta_squared();
-            const double epsilon_n_2 = compute_epsilon_squared();
-            const double gamma_n_2 = compute_gamma_squared();
+        const double time_error_estimate = 0.5 * omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
+        const double space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
 
-            time_error_estimate = 0.5 * omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
-            space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
-
-            const double grad_norm_squared = compute_grad_norm_squared();
-            left_bound = std::pow((1.0 - alpha) * tolerance, 2) * grad_norm_squared;
-            right_bound = std::pow((1.0 + alpha) * tolerance, 2) * grad_norm_squared;
-
-            const bool may_retry = it + 1 < max_it;
-
-            // Time error too large: halve the step and repeat.
-            if (may_retry && time_error_estimate > right_bound && delta_t > dt_min) {
-                time -= delta_t;
-                delta_t = std::max(0.5 * delta_t, dt_min);
-                continue;
-            }
-
-            // Space error too large: refine and repeat.
-            if (may_retry && space_error_estimate > right_bound) {
-                time -= delta_t;
-                adapt_mesh(0.5, 0.0);
-                if (timestep_number == 0) {
-                    // On the first step use the exact initial condition on the new mesh.
-                    VectorTools::interpolate(dof_handler, FunctionU0(), solution_owned);
-                    constraints.distribute(solution_owned);
-                    solution_old = solution_owned;
-                }
-                continue;
-            }
-
-            break;  // step accepted
-        }
+        const double grad_norm_squared = compute_grad_norm_squared();
+        const double left_bound = std::pow((1.0 - alpha) * tolerance, 2) * grad_norm_squared;
+        const double right_bound = std::pow((1.0 + alpha) * tolerance, 2) * grad_norm_squared;
 
         ++timestep_number;
         output();
@@ -439,11 +407,18 @@ void Heat::run() {
         solution_old = solution;
 
         // Changes that apply from the next step on.
-        if (time_error_estimate < left_bound) {
+        if (time_error_estimate > right_bound) {
+            delta_t = std::max(0.5 * delta_t, dt_min);
+        } else if (time_error_estimate < left_bound) {
             delta_t = std::min(2.0 * delta_t, dt_max);
         }
-        if (space_error_estimate < left_bound && time < T - 1e-10 * T) {
-            adapt_mesh(0.0, 0.1);
+
+        if (time < T - 1e-10 * T) {
+            if (space_error_estimate > right_bound) {
+                adapt_mesh(0.5, 0.0);
+            } else if (space_error_estimate < left_bound) {
+                adapt_mesh(0.0, 0.1);
+            }
         }
     }
 }
