@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
     double sigma = 0.1;
     double mu = 0.1;
     double alpha = 0.5;
-    double tolerance = 1e-3;
+    double tolerance = 0.1;
     double omega_eta = 1.0;
     double omega_epsilon = 1.0;
     double omega_gamma = 1.0;
@@ -296,7 +296,13 @@ int main(int argc, char *argv[]) {
     std::cout << "===============================================\n";
 
     // Initial condition
-    const auto u0 = [](const Point<dim> & /*x*/) { return 0.0; };
+    const auto u0 = [](const Point<dim> &x) {
+        double value = 1.0;
+        for (unsigned int i = 0; i < dim; ++i) {
+            value *= x[i] * (1.0 - x[i]);
+        }
+        return value;
+    };
 
     // Time forcing component
     const auto g = [a, N](const double &t) { return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a); };
