@@ -339,6 +339,9 @@ void Heat::run() {
     Vector<double> eta_cells;
     Vector<double> epsilon_cells;
 
+    // Whether the time step was already halved while computing the current step.
+    bool halved = false;
+
     // Time-stepping loop.
     while (time < T - 0.5 * delta_t) {
         time += delta_t;
@@ -377,14 +380,19 @@ void Heat::run() {
         const double left_bound = (1.0 - alpha) * (1.0 - alpha) * tolerance * tolerance * grad_norm_squared;
         const double right_bound = (1.0 + alpha) * (1.0 + alpha) * tolerance * tolerance * grad_norm_squared;
 
-        if (time_error_estimate < left_bound || time_error_estimate > right_bound) {
+        // After a halving, never double again: the doubled time step was already rejected as too large, so retrying it
+        // would loop forever. Keep the halved one, even if its error is below the lower bound.
+        const bool too_small = time_error_estimate < left_bound && !halved;
+
+        if (too_small || time_error_estimate > right_bound) {
             time -= delta_t;  // reject: back to t^{n-1}; u_h^{n-1} is still in solution_old
 
-            if (time_error_estimate < left_bound) {
+            if (too_small) {
                 delta_t *= 2.0;
                 std::cout << "Doubling the time step to " << delta_t << "\n";
             } else {
                 delta_t /= 2.0;
+                halved = true;
                 std::cout << "Halving the time step to " << delta_t << "\n";
             }
             continue;
@@ -405,6 +413,7 @@ void Heat::run() {
         }
 
         solution_old = solution;
+        halved = false;
 
         ++timestep_number;
 
