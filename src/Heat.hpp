@@ -36,25 +36,10 @@ class Heat {
     // Physical dimension (1D, 2D, 3D)
     static constexpr unsigned int dim = 2;
 
-    // Initial condition.
-    class FunctionU0 : public Function<dim> {
-       public:
-        // Constructor.
-        FunctionU0() = default;
-
-        // Evaluation of the function.
-        virtual double value(const Point<dim> &p, const unsigned int /*component*/ = 0) const override {
-            double s = 1.0;
-            for (size_t i{0}; i < dim; i++) {
-                s *= p[i] * (1.0 - p[i]);
-            }
-            return s;
-        }
-    };
-
     // Constructor.
     Heat(const std::string &mesh_file_name_, const std::string &output_directory_name_, const unsigned int &r_,
          const double &T_, const double &theta_, const double &delta_t_, const double &mu_,
+         const std::function<double(const Point<dim> &)> &u0_,
          const std::function<double(const Point<dim> &, const double &)> &f_, const double &alpha_,
          const double &tolerance_, const double &omega_eta_, const double &omega_epsilon_, const double &omega_gamma_)
         : mesh_file_name(mesh_file_name_),
@@ -64,6 +49,7 @@ class Heat {
           theta(theta_),
           delta_t(delta_t_),
           mu(mu_),
+          u0(u0_),
           f(f_),
           alpha(alpha_),
           tolerance(tolerance_),
@@ -142,6 +128,9 @@ class Heat {
 
     // Diffusion coefficient.
     const double mu;
+
+    // Initial condition.
+    const std::function<double(const Point<dim> &)> u0;
 
     // Forcing term.
     std::function<double(const Point<dim> &, const double &)> f;

@@ -295,6 +295,9 @@ int main(int argc, char *argv[]) {
     std::cout << " omega_gamma    : " << omega_gamma << "\n";
     std::cout << "===============================================\n";
 
+    // Initial condition
+    const auto u0 = [](const Point<dim> & /*x*/) { return 0.0; };
+
     // Time forcing component
     const auto g = [a, N](const double &t) { return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a); };
     // Space forcing component
@@ -305,12 +308,12 @@ int main(int argc, char *argv[]) {
     std::unique_ptr<Heat> problem;
     if (mesh_serial.all_reference_cells_are_simplex()) {
         std::cout << "Triangle mesh: global refinement and coarsening\n";
-        problem = std::make_unique<HeatSimplex>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f,
-                                                alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
+        problem = std::make_unique<HeatSimplex>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu,
+                                                u0, f, alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
     } else if (mesh_serial.all_reference_cells_are_hyper_cube()) {
         std::cout << "Quadrilateral mesh: local refinement and coarsening (p4est)\n";
-        problem = std::make_unique<HeatQuad>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f,
-                                             alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
+        problem = std::make_unique<HeatQuad>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, u0,
+                                             f, alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
     } else {
         std::cerr << "Error: the mesh must contain only triangles or only quadrilaterals.\n";
         return 1;

@@ -322,7 +322,7 @@ void Heat::run() {
     {
         setup();
 
-        VectorTools::interpolate(*mapping, *dof_handler, FunctionU0(), solution_owned);
+        VectorTools::interpolate(*mapping, *dof_handler, ScalarFunctionFromFunctionObject<dim>(u0), solution_owned);
         constraints.distribute(solution_owned);
         solution = solution_owned;
         solution_old = solution;
