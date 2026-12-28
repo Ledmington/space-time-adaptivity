@@ -17,7 +17,7 @@ void print_usage(std::ostream &out, const char *program_name) {
         << "     --theta <real>            Theta-method parameter in [0, 1] (default: 1.0)\n"
         << "     --delta-t <real>          Time step, > 0 (default: 0.0025)\n"
         << "     --forcing <name>          Forcing term (required):\n"
-        << "                                forcing_easy: gaussian pulses at the center of the domain\n"
+        << "                                forcing_project: gaussian pulses at the center of the domain\n"
         << "                                forcing_paper: moving gaussian on the unit square, from section 5 of\n"
         << "                                Picasso 1998 (ignores -a, -N and --sigma)\n"
         << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time pulses (default: 5.0)\n"
@@ -219,8 +219,8 @@ int main(int argc, char *argv[]) {
         print_usage(err, argv[0]);
         return 1;
     }
-    if (forcing != "forcing_easy" && forcing != "forcing_paper") {
-        err << "Error: --forcing must be forcing_easy or forcing_paper.\n\n";
+    if (forcing != "forcing_project" && forcing != "forcing_paper") {
+        err << "Error: --forcing must be forcing_project or forcing_paper.\n\n";
         print_usage(err, argv[0]);
         return 1;
     }
@@ -334,7 +334,7 @@ int main(int argc, char *argv[]) {
     // Space forcing component
     const auto h = [&x0, sigma](const Point<dim> &x) { return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2)); };
     // Complete forcing component
-    const auto forcing_easy = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
+    const auto forcing_project = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
     // f = du/dt - mu * laplacian(u) for the exact solution (5.1) of Picasso 1998:
     // u = beta(t) * exp(-50 * |x - c(t)|^2), with c_i(t) = 0.4 * t + 0.3 and beta(t) = 1 - exp(-50 * s(t)^2)
@@ -354,7 +354,7 @@ int main(int argc, char *argv[]) {
         return std::exp(-50.0 * r2) * (dbeta_dt + beta * (100.0 * drift - mu * (10000.0 * r2 - 100.0 * dim)));
     };
 
-    std::function<double(const Point<dim> &, const double &)> f = forcing_easy;
+    std::function<double(const Point<dim> &, const double &)> f = forcing_project;
     if (forcing == "forcing_paper") {
         f = forcing_paper;
     }
