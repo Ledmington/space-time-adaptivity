@@ -2,8 +2,10 @@
 
 #include <deal.II/base/mpi.h>
 
-#include <cstdlib>
+#include <charconv>
+#include <cmath>
 #include <string_view>
+#include <system_error>
 
 void print_usage(std::ostream &out, const char *program_name) {
     out << "Usage: " << program_name << " -i <mesh_file.msh> --forcing <name> [options]\n"
@@ -20,7 +22,7 @@ void print_usage(std::ostream &out, const char *program_name) {
         << "                                forcing_project: gaussian pulses at the center of the domain\n"
         << "                                forcing_paper: moving gaussian on the unit square, from section 5 of\n"
         << "                                Picasso 1998 (ignores -a, -N and --sigma)\n"
-        << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time pulses (default: 5.0)\n"
+        << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time pulses, > 0 (default: 5.0)\n"
         << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, >= 0 (default: 5)\n"
         << "     --sigma <real>            Forcing term: gaussian width, > 0 (default: 0.1)\n"
         << "     --mu <real>               Diffusion coefficient, > 0 (default: 1.0)\n"
@@ -66,121 +68,113 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
 
+        const auto parse_string = [&](std::string &value) {
+            if (i + 1 >= argc) {
+                err << "Error: option " << arg << " requires an argument.\n\n";
+                print_usage(err, argv[0]);
+                return false;
+            }
+            value = argv[++i];
+            return true;
+        };
+        const auto parse_int = [&](int &value) {
+            std::string text;
+            if (!parse_string(text)) {
+                return false;
+            }
+            const char *text_end = text.data() + text.size();
+            const auto [end, error] = std::from_chars(text.data(), text_end, value);
+            // The whole argument must be a number: "1.5" is an error.
+            if (error != std::errc() || end != text_end) {
+                err << "Error: option " << arg << " requires an integer, got '" << text << "'.\n\n";
+                print_usage(err, argv[0]);
+                return false;
+            }
+            return true;
+        };
+        const auto parse_double = [&](double &value) {
+            std::string text;
+            if (!parse_string(text)) {
+                return false;
+            }
+            const char *text_end = text.data() + text.size();
+            const auto [end, error] = std::from_chars(text.data(), text_end, value);
+            // The whole argument must be a number: "0.5x" is an error.
+            if (error != std::errc() || end != text_end || !std::isfinite(value)) {
+                err << "Error: option " << arg << " requires a finite number, got '" << text << "'.\n\n";
+                print_usage(err, argv[0]);
+                return false;
+            }
+            return true;
+        };
+
         if (arg == "-h" || arg == "--help") {
             print_usage(out, argv[0]);
             return 0;
         } else if (arg == "-i" || arg == "--input") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_string(mesh_file_name)) {
                 return 1;
             }
-            mesh_file_name = argv[++i];
         } else if (arg == "-o" || arg == "--output") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_string(output_directory_name)) {
                 return 1;
             }
-            output_directory_name = argv[++i];
         } else if (arg == "--degree") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_int(degree)) {
                 return 1;
             }
-            degree = std::strtol(argv[++i], nullptr, 10);
         } else if (arg == "-T" || arg == "--end-time") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(T)) {
                 return 1;
             }
-            T = std::strtod(argv[++i], nullptr);
         } else if (arg == "--theta") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(theta)) {
                 return 1;
             }
-            theta = std::strtod(argv[++i], nullptr);
         } else if (arg == "--delta-t") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(delta_t)) {
                 return 1;
             }
-            delta_t = std::strtod(argv[++i], nullptr);
         } else if (arg == "--forcing") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_string(forcing)) {
                 return 1;
             }
-            forcing = argv[++i];
         } else if (arg == "-a" || arg == "--pulse-sharpness") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(a)) {
                 return 1;
             }
-            a = std::strtod(argv[++i], nullptr);
         } else if (arg == "-N" || arg == "--pulse-frequency") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_int(N)) {
                 return 1;
             }
-            N = std::strtol(argv[++i], nullptr, 10);
         } else if (arg == "--sigma") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(sigma)) {
                 return 1;
             }
-            sigma = std::strtod(argv[++i], nullptr);
         } else if (arg == "--mu") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(mu)) {
                 return 1;
             }
-            mu = std::strtod(argv[++i], nullptr);
         } else if (arg == "--alpha") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(alpha)) {
                 return 1;
             }
-            alpha = std::strtod(argv[++i], nullptr);
         } else if (arg == "--tolerance") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(tolerance)) {
                 return 1;
             }
-            tolerance = std::strtod(argv[++i], nullptr);
         } else if (arg == "--omega-eta") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(omega_eta)) {
                 return 1;
             }
-            omega_eta = std::strtod(argv[++i], nullptr);
         } else if (arg == "--omega-epsilon") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(omega_epsilon)) {
                 return 1;
             }
-            omega_epsilon = std::strtod(argv[++i], nullptr);
         } else if (arg == "--omega-gamma") {
-            if (i + 1 >= argc) {
-                err << "Error: option " << arg << " requires an argument.\n\n";
-                print_usage(err, argv[0]);
+            if (!parse_double(omega_gamma)) {
                 return 1;
             }
-            omega_gamma = std::strtod(argv[++i], nullptr);
         } else {
             err << "Error: unknown option '" << arg << "'.\n\n";
             print_usage(err, argv[0]);
@@ -190,6 +184,17 @@ int main(int argc, char *argv[]) {
 
     if (mesh_file_name.empty()) {
         err << "Error: no mesh file name provided.\n\n";
+        print_usage(err, argv[0]);
+        return 1;
+    }
+    std::error_code file_error;
+    if (!std::filesystem::is_regular_file(mesh_file_name, file_error) || !std::ifstream(mesh_file_name)) {
+        err << "Error: cannot read the mesh file '" << mesh_file_name << "'.\n\n";
+        print_usage(err, argv[0]);
+        return 1;
+    }
+    if (output_directory_name.empty()) {
+        err << "Error: --output must not be empty.\n\n";
         print_usage(err, argv[0]);
         return 1;
     }
@@ -224,8 +229,8 @@ int main(int argc, char *argv[]) {
         print_usage(err, argv[0]);
         return 1;
     }
-    if (!std::isfinite(a)) {
-        err << "Error: --pulse-sharpness must be finite.\n\n";
+    if (a <= 0.0) {
+        err << "Error: --pulse-sharpness must be > 0.\n\n";
         print_usage(err, argv[0]);
         return 1;
     }
@@ -270,7 +275,12 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    std::filesystem::create_directories(output_directory_name);
+    std::filesystem::create_directories(output_directory_name, file_error);
+    if (file_error) {
+        err << "Error: cannot create the output directory '" << output_directory_name << "': " << file_error.message()
+            << ".\n";
+        return 1;
+    }
 
     Triangulation<dim> mesh_serial;
     {
