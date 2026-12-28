@@ -320,6 +320,15 @@ int main(int argc, char *argv[]) {
     out << " omega_gamma    : " << omega_gamma << "\n";
     out << "===============================================\n";
 
+    const auto u0 = [&domain_bounding_box](const Point<dim> &x) {
+        const Point<dim> x_unit = domain_bounding_box.real_to_unit(x);
+        double value = 1.0;
+        for (unsigned int i = 0; i < dim; ++i) {
+            value *= 4.0 * std::pow(x_unit[i] * (1.0 - x_unit[i]), 2);
+        }
+        return value;
+    };
+
     // Time forcing component
     const auto g = [a, N](const double &t) { return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a); };
     // Space forcing component
@@ -350,7 +359,7 @@ int main(int argc, char *argv[]) {
         f = forcing_paper;
     }
 
-    HeatQuad problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f, alpha, tolerance,
+    HeatQuad problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, u0, f, alpha, tolerance,
                      omega_eta, omega_epsilon, omega_gamma);
 
     problem.run();
