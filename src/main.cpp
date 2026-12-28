@@ -6,7 +6,7 @@ void print_usage(std::ostream &out, const char *program_name) {
     out << "Usage: " << program_name << " -i <mesh_file.msh>\n"
         << "\n"
         << "Options:\n"
-        << "  -i, --input <file>  Mesh file to read (required)\n"
+        << "  -i, --input <file>  Mesh file to read, all quadrilaterals (required)\n"
         << "  -h, --help          Show this help message and exit\n";
 }
 
@@ -56,12 +56,17 @@ int main(int argc, char *argv[]) {
 
     const unsigned int degree = 1;
     const double T = 1.0;
-    const double theta = 0.0;
+    const double theta = 1.0;  // implicit: the mesh refinement would break the stability limit of theta < 0.5
     const double delta_t = 0.0025;
     const double a = 5.0;
     const unsigned int N = 5;
     const double sigma = 0.1;
     const double mu = 0.1;
+    const double alpha = 0.5;
+    const double tolerance = 0.1;
+    const double omega_eta = 1.0;
+    const double omega_epsilon = 1.0;
+    const double omega_gamma = 1.0;
 
     Triangulation<dim> mesh_serial;
     {
@@ -69,6 +74,12 @@ int main(int argc, char *argv[]) {
         grid_in.attach_triangulation(mesh_serial);
         std::ifstream mesh_file(mesh_file_name);
         grid_in.read_msh(mesh_file);
+    }
+    if (!mesh_serial.all_reference_cells_are_hyper_cube()) {
+        if (is_root) {
+            std::cerr << "Error: the mesh must contain only quadrilaterals.\n";
+        }
+        return 1;
     }
     // Center the gaussian of the forcing term at the center of the domain
     const Point<dim> x0 = GridTools::compute_bounding_box(mesh_serial).center();
@@ -87,7 +98,8 @@ int main(int argc, char *argv[]) {
     const auto h = [&x0, sigma](const Point<dim> &x) { return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2)); };
     const auto f = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
-    Heat problem(mesh_file_name, degree, T, theta, delta_t, mu, f);
+    HeatQuad problem(mesh_file_name, degree, T, theta, delta_t, mu, f, alpha, tolerance, omega_eta, omega_epsilon,
+                     omega_gamma);
 
     problem.run();
 

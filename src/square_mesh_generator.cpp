@@ -4,13 +4,14 @@
 #include <deal.II/grid/tria.h>
 
 #include <iostream>
+#include <string>
 
 using namespace dealii;
 
 int main(int argc, const char **argv) {
-    if (argc != 3) {
+    if (argc != 3 && !(argc == 4 && std::string(argv[3]) == "--quads")) {
         std::cerr << "Usage: square_mesh_generator <size> "
-                     "<num_subdivisions_per_side>\n";
+                     "<num_subdivisions_per_side> [--quads]\n";
         std::exit(EXIT_FAILURE);
         return -1;
     }
@@ -32,10 +33,15 @@ int main(int argc, const char **argv) {
 
     Triangulation<2> triangulation;
 
-    // Each square is split into 2 triangles, so h = size / N
-    GridGenerator::subdivided_hyper_rectangle_with_simplices(triangulation,
-                                                             {num_subdivisions_per_side, num_subdivisions_per_side},
-                                                             Point<2>(0.0, 0.0), Point<2>(size, size));
+    if (argc == 4) {
+        GridGenerator::subdivided_hyper_rectangle(triangulation, {num_subdivisions_per_side, num_subdivisions_per_side},
+                                                  Point<2>(0.0, 0.0), Point<2>(size, size));
+    } else {
+        // Each square is split into 2 triangles, so h = size / N
+        GridGenerator::subdivided_hyper_rectangle_with_simplices(triangulation,
+                                                                 {num_subdivisions_per_side, num_subdivisions_per_side},
+                                                                 Point<2>(0.0, 0.0), Point<2>(size, size));
+    }
 
     GridOut grid_out;
     grid_out.write_msh(triangulation, std::cout);
