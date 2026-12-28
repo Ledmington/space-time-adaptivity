@@ -58,6 +58,7 @@ doc/**
 !doc/**/*.jpeg
 !doc/**/*.svg
 !doc/**/*.eps
+!doc/presentation/beamerthemepolimi_img/decoration.pdf
 !doc/report/Images/*.pdf
 
 ## Miscellaneous ###############################################################
