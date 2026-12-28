@@ -225,12 +225,13 @@ double Heat::compute_eta_squared(Vector<double> &eta_cells) const {
         fe_values.get_function_values(solution, u_new);
         fe_values.get_function_values(solution_old, u_old);
 
-        // int_K (f_mean - (u^n - u^{n-1}) / tau) dx  ==  |K| * Pi_K(f - du/dt)
+        // int_K (f_mean - (u^n - u^{n-1}) / tau) / mu dx  ==  |K| * Pi_K(f - du/dt) / mu
+        // Picasso 1998 has mu = 1; bounding ||grad e|| for any mu divides the residual by mu, but not the edge jumps.
         double r_K = 0.0;
         for (unsigned int q = 0; q < n_q; ++q) {
             const Point<dim> &x = fe_values.quadrature_point(q);
             const double f_mean = 0.5 * (f(x, time - delta_t) + f(x, time));  // trapezoid in time
-            r_K += (f_mean - (u_new[q] - u_old[q]) / delta_t) * fe_values.JxW(q);
+            r_K += (f_mean - (u_new[q] - u_old[q]) / delta_t) / mu * fe_values.JxW(q);
         }
         const double edge = kelly[cell->active_cell_index()];
         eta_cells[cell->active_cell_index()] = delta_t * (r_K * r_K + edge * edge);
@@ -276,7 +277,7 @@ double Heat::compute_gamma_squared() const {
 
         for (unsigned int q = 0; q < n_q; ++q) {
             const Point<dim> &x = fe_values.quadrature_point(q);
-            const double delta_f = f(x, time - delta_t) - f(x, time);
+            const double delta_f = (f(x, time - delta_t) - f(x, time)) / mu;  // 1 / mu as in compute_eta_squared
             // Trapezoidal rule in time: the term at t^n is 0
             gamma2 += 0.5 * delta_t * delta_f * delta_f * fe_values.JxW(q);
         }

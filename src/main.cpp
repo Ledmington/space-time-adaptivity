@@ -23,7 +23,7 @@ void print_usage(std::ostream &out, const char *program_name) {
         << " -a, --pulse-sharpness <real>  Forcing term: sharpness of the time pulses (default: 5.0)\n"
         << " -N, --pulse-frequency <int>   Forcing term: pulses per unit time, >= 0 (default: 5)\n"
         << "     --sigma <real>            Forcing term: gaussian width, > 0 (default: 0.1)\n"
-        << "     --mu <real>               Diffusion coefficient, > 0 (default: 0.1)\n"
+        << "     --mu <real>               Diffusion coefficient, > 0 (default: 1.0)\n"
         << "     --alpha <real>            Adaptivity: width of the error acceptance interval, in (0, 1) (default: "
            "0.5)\n"
         << "     --tolerance <real>        Adaptivity: relative error tolerance, > 0 (default: 0.1)\n"
@@ -56,7 +56,7 @@ int main(int argc, char *argv[]) {
     double a = 5.0;
     int N = 5;
     double sigma = 0.1;
-    double mu = 0.1;
+    double mu = 1.0;
     double alpha = 0.5;
     double tolerance = 0.1;
     double omega_eta = 1.0;
