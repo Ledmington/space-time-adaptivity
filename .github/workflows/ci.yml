@@ -12,9 +12,10 @@ jobs:
   format:
     name: Check formatting
     runs-on: ubuntu-24.04
-    container: &image
+    container:
       # Same image as the local amsc_mk_2025.sif, pinned by digest (tag: 2025).
       image: quay.io/pjbaioni/amsc_mk@sha256:714cbeb86ba2ca513e6b9c00d16f54aecf3fed59503db48c3fcc76b282690b98
+      options: --user root
     steps:
       - uses: actions/checkout@v7
       - run: clang-format --style=file --dry-run --Werror src/*.cpp src/*.hpp
@@ -23,7 +24,10 @@ jobs:
     name: Build and test
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    container: *image
+    container:
+      # Same image as the local amsc_mk_2025.sif, pinned by digest (tag: 2025).
+      image: quay.io/pjbaioni/amsc_mk@sha256:714cbeb86ba2ca513e6b9c00d16f54aecf3fed59503db48c3fcc76b282690b98
+      options: --user root
     defaults:
       run:
         # Interactive (-i), because /u/sw/etc/bash.bashrc does nothing otherwise.
