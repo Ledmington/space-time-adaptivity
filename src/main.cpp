@@ -31,8 +31,7 @@ int main(int argc, char *argv[]) {
         } else if (arg == "-i" || arg == "--input") {
             if (i + 1 >= argc) {
                 if (is_root) {
-                    std::cerr << "Error: option " << arg
-                              << " requires an argument.\n\n";
+                    std::cerr << "Error: option " << arg << " requires an argument.\n\n";
                     print_usage(std::cerr, argv[0]);
                 }
                 return 1;
@@ -76,25 +75,17 @@ int main(int argc, char *argv[]) {
 
     {
         const double h = GridTools::minimal_cell_diameter(mesh_serial);
-        if (theta < 0.5 &&
-            delta_t >= (2.0 * h * h) / ((1.0 - 2.0 * theta) * mu)) {
+        if (theta < 0.5 && delta_t >= (2.0 * h * h) / ((1.0 - 2.0 * theta) * mu)) {
             std::cout << "===============================================\n";
-            std::cout
-                << " WARNING: Your chosen values of theta, delta_t, mu and h "
-                   "produce an unstable method!!!\n";
+            std::cout << " WARNING: Your chosen values of theta, delta_t, mu and h "
+                         "produce an unstable method!!!\n";
             std::cout << "===============================================\n";
         }
     }
 
-    const auto g = [a, N](const double &t) {
-        return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a);
-    };
-    const auto h = [&x0, sigma](const Point<dim> &x) {
-        return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2));
-    };
-    const auto f = [&g, &h](const Point<dim> &x, const double &t) {
-        return g(t) * h(x);
-    };
+    const auto g = [a, N](const double &t) { return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a); };
+    const auto h = [&x0, sigma](const Point<dim> &x) { return std::exp(-(x - x0).norm_square() / std::pow(sigma, 2)); };
+    const auto f = [&g, &h](const Point<dim> &x, const double &t) { return g(t) * h(x); };
 
     Heat problem(mesh_file_name, degree, T, theta, delta_t, mu, f);
 
