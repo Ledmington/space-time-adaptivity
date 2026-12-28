@@ -184,7 +184,7 @@ void Heat::output() {
     const std::filesystem::path mesh_path(mesh_file_name);
     const std::string output_file_name = "output-" + mesh_path.stem().string();
 
-    const std::string output_folder = "./";
+    const std::string output_folder = (std::filesystem::path(output_directory_name) / "").string();
 
     // Fixed width: the number of steps is not known in advance with an adaptive time step.
     const std::string pvtu_file_name =
