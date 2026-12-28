@@ -44,9 +44,21 @@
 
 ## LaTeX #######################################################################
 
-doc/*
-!doc/*.tex
-!doc/*.bib
+doc/**
+!doc/**/
+
+# Sources
+!doc/**/*.tex
+!doc/**/*.bib
+!doc/**/*.sty
+
+# Images
+!doc/**/*.png
+!doc/**/*.jpg
+!doc/**/*.jpeg
+!doc/**/*.svg
+!doc/**/*.eps
+!doc/report/Images/*.pdf
 
 ## Miscellaneous ###############################################################
 
