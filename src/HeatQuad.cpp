@@ -23,22 +23,17 @@ void HeatQuad::create_fe() {
     mapping = std::make_unique<MappingQ<dim>>(1);
 }
 
-bool HeatQuad::remesh(const Vector<double> &indicators, const double &lower, const double &upper, bool allow_refine,
-                      bool allow_coarsen) {
-    const types::global_cell_index n_cells_before = mesh->n_global_active_cells();
-    const bool can_refine = (dof_handler->n_dofs() < max_dofs);
-
+bool HeatQuad::remesh(const Vector<double> &indicators, const double &lower, const double &upper) {
     // Equidistribution: each cell should carry 1/N of the bounds on the total estimate.
-    const double n_cells = static_cast<double>(n_cells_before);
+    const double n_cells = static_cast<double>(mesh->n_global_active_cells());
     for (const auto &cell : mesh->active_cell_iterators()) {
         if (!cell->is_locally_owned()) {
             continue;
         }
         const double indicator = indicators[cell->active_cell_index()];
-        if (allow_refine && can_refine && indicator > upper / n_cells &&
-            cell->level() < static_cast<int>(max_level)) {
+        if (indicator > upper / n_cells) {
             cell->set_refine_flag();
-        } else if (allow_coarsen && indicator < lower / n_cells && cell->level() > static_cast<int>(min_level)) {
+        } else if (indicator < lower / n_cells) {
             cell->set_coarsen_flag();
         }
     }
@@ -65,5 +60,5 @@ bool HeatQuad::remesh(const Vector<double> &indicators, const double &lower, con
     constraints.distribute(solution_owned);
     solution_old = solution_owned;
 
-    return mesh->n_global_active_cells() != n_cells_before;
+    return true;
 }

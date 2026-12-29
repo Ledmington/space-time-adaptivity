@@ -11,44 +11,37 @@ void Heat::setup() {
 
     // Create the mesh.
     {
-        std::cout << "Initializing the mesh" << std::endl;
-
+        pcout << "Initializing the mesh" << std::endl;
         create_mesh();
-
-        std::cout << "  Number of elements = " << mesh->n_global_active_cells() << std::endl;
+        pcout << "  Number of elements = " << mesh->n_global_active_cells() << std::endl;
     }
 
     std::cout << "-----------------------------------------------" << std::endl;
 
     // Initialize the finite element space.
     {
-        std::cout << "Initializing the finite element space" << std::endl;
-
+        pcout << "Initializing the finite element space" << std::endl;
         create_fe();
-
-        std::cout << "  Degree                     = " << fe->degree << std::endl;
-        std::cout << "  DoFs per cell              = " << fe->dofs_per_cell << std::endl;
-        std::cout << "  Quadrature points per cell = " << quadrature->size() << std::endl;
+        pcout << "  Degree                     = " << fe->degree << std::endl;
+        pcout << "  DoFs per cell              = " << fe->dofs_per_cell << std::endl;
+        pcout << "  Quadrature points per cell = " << quadrature->size() << std::endl;
     }
 
     std::cout << "-----------------------------------------------" << std::endl;
 
     // Initialize the DoF handler.
     {
-        std::cout << "Initializing the DoF handler" << std::endl;
-
+        pcout << "Initializing the DoF handler" << std::endl;
         dof_handler = std::make_unique<DoFHandler<dim>>(*mesh);
         dof_handler->distribute_dofs(*fe);
-
-        std::cout << "  Number of DoFs = " << dof_handler->n_dofs() << std::endl;
+        pcout << "  Number of DoFs = " << dof_handler->n_dofs() << std::endl;
     }
 
     std::cout << "-----------------------------------------------" << std::endl;
 
     // Initialize the linear system.
     {
-        std::cout << "Initializing the linear system" << std::endl;
-
+        pcout << "Initializing the linear system" << std::endl;
         setup_system();
     }
 }
@@ -234,12 +227,13 @@ double Heat::compute_eta_squared(Vector<double> &eta_cells) const {
         fe_values.get_function_values(solution, u_new);
         fe_values.get_function_values(solution_old, u_old);
 
-        // int_K (f_mean - (u^n - u^{n-1}) / tau) dx  ==  |K| * Pi_K(f - du/dt)
+        // int_K (f_mean - (u^n - u^{n-1}) / tau) / mu dx  ==  |K| * Pi_K(f - du/dt) / mu
+        // Picasso 1998 has mu = 1; bounding ||grad e|| for any mu divides the residual by mu, but not the edge jumps.
         double r_K = 0.0;
         for (unsigned int q = 0; q < n_q; ++q) {
             const Point<dim> &x = fe_values.quadrature_point(q);
             const double f_mean = 0.5 * (f(x, time - delta_t) + f(x, time));  // trapezoid in time
-            r_K += (f_mean - (u_new[q] - u_old[q]) / delta_t) * fe_values.JxW(q);
+            r_K += (f_mean - (u_new[q] - u_old[q]) / delta_t) / mu * fe_values.JxW(q);
         }
         const double edge = kelly[cell->active_cell_index()];
         eta_cells[cell->active_cell_index()] = delta_t * (r_K * r_K + edge * edge);
@@ -285,7 +279,7 @@ double Heat::compute_gamma_squared() const {
 
         for (unsigned int q = 0; q < n_q; ++q) {
             const Point<dim> &x = fe_values.quadrature_point(q);
-            const double delta_f = f(x, time - delta_t) - f(x, time);
+            const double delta_f = (f(x, time - delta_t) - f(x, time)) / mu;  // 1 / mu as in compute_eta_squared
             // Trapezoidal rule in time: the term at t^n is 0
             gamma2 += 0.5 * delta_t * delta_f * delta_f * fe_values.JxW(q);
         }
@@ -324,7 +318,7 @@ void Heat::run() {
     {
         setup();
 
-        VectorTools::interpolate(*mapping, *dof_handler, FunctionU0(u0), solution_owned);
+        VectorTools::interpolate(*mapping, *dof_handler, ScalarFunctionFromFunctionObject<dim>(u0), solution_owned);
         constraints.distribute(solution_owned);
         solution = solution_owned;
         solution_old = solution;
@@ -341,126 +335,94 @@ void Heat::run() {
     Vector<double> eta_cells;
     Vector<double> epsilon_cells;
 
-        // Time-stepping loop.
-    while (time < T - 1e-12) {
-        const double t_old = time;
-        unsigned int sub_iter = 0;
-        bool need_coarsen = false;
-        Vector<double> space_indicators;
-        double last_left_bound = 0.0;
-        double last_right_bound = 0.0;
-        double next_delta_t = delta_t;
-        double assemble_time = 0.0;
-        double solve_time = 0.0;
-        size_t cg_iterations = 0;
+    // Whether the time step was already halved while computing the current step.
+    bool halved = false;
 
-        while (true) {
-            const double saved_dt = std::clamp(delta_t, dt_min, dt_max);
-            const double step_dt = std::min(saved_dt, T - t_old);
-            const bool is_final_clamped = (step_dt < saved_dt);
+    // Time-stepping loop.
+    while (time < T - 0.5 * delta_t) {
+        time += delta_t;
 
-            delta_t = step_dt;
-            time = t_old + step_dt;
+        auto start = std::chrono::high_resolution_clock::now();
+        assemble();
+        const double assemble_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                             std::chrono::high_resolution_clock::now() - start)
+                                                             .count()) /
+                                     1'000'000'000.0;
 
-            auto start = std::chrono::high_resolution_clock::now();
-            assemble();
-            assemble_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                                    std::chrono::high_resolution_clock::now() - start)
-                                                    .count()) /
-                            1'000'000'000.0;
+        start = std::chrono::high_resolution_clock::now();
+        const size_t cg_iterations = solve_linear_system();
+        const double solve_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                          std::chrono::high_resolution_clock::now() - start)
+                                                          .count()) /
+                                  1'000'000'000.0;
 
-            start = std::chrono::high_resolution_clock::now();
-            cg_iterations = solve_linear_system();
-            solve_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                                 std::chrono::high_resolution_clock::now() - start)
-                                                 .count()) /
-                         1'000'000'000.0;
+        // Compute (eta^n)^2
+        const double eta_n_2 = compute_eta_squared(eta_cells);
 
-            const double eta_n_2 = compute_eta_squared(eta_cells);
-            const double epsilon_n_2 = compute_epsilon_squared(epsilon_cells);
-            const double gamma_n_2 = compute_gamma_squared();
+        // Compute (epsilon^n)^2
+        const double epsilon_n_2 = compute_epsilon_squared(epsilon_cells);
 
-            std::cout << " | " << std::scientific << eta_n_2 << " | " << std::scientific << epsilon_n_2 << " | "
-                      << std::scientific << gamma_n_2 << " | \n";
+        // Compute (gamma^n)^2
+        const double gamma_n_2 = compute_gamma_squared();
 
-            const double time_error_estimate = 0.5 * omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
-            const double space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
+        const double time_error_estimate = 0.5 * omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
+        const double space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
 
-            // Floor the reference norm to prevent dt collapse when ||grad u|| ~ 0 (e.g. u0 = 0).
-            const double grad_norm_squared = compute_grad_norm_squared();
-            const double ref_norm_sq = std::max(grad_norm_squared, step_dt * grad_norm_floor);
-            const double left_bound = (1.0 - alpha) * (1.0 - alpha) * tolerance * tolerance * ref_norm_sq;
-            const double right_bound = (1.0 + alpha) * (1.0 + alpha) * tolerance * tolerance * ref_norm_sq;
+        // Compute left-bound (lower-bound) and right-bound (upper-bound)
+        const double grad_norm_squared = compute_grad_norm_squared();
+        const double left_bound = (1.0 - alpha) * (1.0 - alpha) * tolerance * tolerance * grad_norm_squared;
+        const double right_bound = (1.0 + alpha) * (1.0 + alpha) * tolerance * tolerance * grad_norm_squared;
 
-            if (sub_iter < max_sub_iters) {
-                if (time_error_estimate < left_bound && !is_final_clamped && saved_dt < dt_max) {
-                    delta_t = std::min(2.0 * saved_dt, dt_max);
-                    time = t_old;
-                    ++sub_iter;
-                    std::cout << "Doubling the time step to " << delta_t << "\n";
-                    continue;
-                }
-                if (time_error_estimate > right_bound && saved_dt > dt_min) {
-                    delta_t = std::max(0.5 * saved_dt, dt_min);
-                    time = t_old;
-                    ++sub_iter;
-                    std::cout << "Halving the time step to " << delta_t << "\n";
-                    continue;
-                }
+        pcout << "timestep " << std::setw(4) << timestep_number << std::fixed << std::setprecision(6)
+              << " | time=" << time << std::scientific << std::setprecision(3) << " | eta^2=" << eta_n_2
+              << " | epsilon^2=" << epsilon_n_2 << " | gamma^2=" << gamma_n_2 << " | bounds=[" << left_bound << ", "
+              << right_bound << "] | assemble=" << std::fixed << assemble_time << "s | solve=" << solve_time << "s ("
+              << std::setw(3) << cg_iterations << " CG iterations) | ";
+
+        // After a halving, never double again: the doubled time step was already rejected as too large, so retrying it
+        // would loop forever. Keep the halved one, even if its error is below the lower bound.
+        const bool too_small = time_error_estimate < left_bound && !halved;
+
+        if (too_small || time_error_estimate > right_bound) {
+            time -= delta_t;  // reject: back to t^{n-1}; u_h^{n-1} is still in solution_old
+
+            if (too_small) {
+                delta_t *= 2.0;
+                pcout << "doubled delta_t=" << std::scientific << delta_t << "\n";
+            } else {
+                delta_t /= 2.0;
+                halved = true;
+                pcout << "halved delta_t=" << std::scientific << delta_t << "\n";
             }
+            continue;
+        }
 
-            // Refine and retry if the mesh is too coarse and can still change.
-            if (sub_iter < max_sub_iters && space_error_estimate > right_bound) {
-                space_indicators.reinit(eta_cells.size());
-                space_indicators.add(omega_eta, eta_cells, 0.5 * omega_epsilon, epsilon_cells);
-                if (remesh(space_indicators, left_bound, right_bound, /*allow_refine=*/true,
-                           /*allow_coarsen=*/false)) {
-                    delta_t = saved_dt;
-                    time = t_old;
-                    ++sub_iter;
-                    std::cout << "Refined: " << mesh->n_global_active_cells() << " elements, "
-                              << dof_handler->n_dofs() << " DoFs\n";
-                    continue;
-                }
+        if (space_error_estimate < left_bound || space_error_estimate > right_bound) {
+            // Cellwise contributions to space_error_estimate.
+            Vector<double> space_indicators(eta_cells.size());
+            space_indicators.add(omega_eta, eta_cells, 0.5 * omega_epsilon, epsilon_cells);
+
+            // Reject only if the mesh can change; otherwise accept the step as it is.
+            if (remesh(space_indicators, left_bound, right_bound)) {
+                time -= delta_t;  // u_h^{n-1} was moved onto the new mesh
+                pcout << "remeshed: " << mesh->n_global_active_cells() << " cells, " << dof_handler->n_dofs()
+                      << " DoFs\n";
+                continue;
             }
-
-            // Accept the step first if the mesh is too fine, then coarsen for the next step.
-            if (space_error_estimate < left_bound) {
-                space_indicators.reinit(eta_cells.size());
-                space_indicators.add(omega_eta, eta_cells, 0.5 * omega_epsilon, epsilon_cells);
-                last_left_bound = left_bound;
-                last_right_bound = right_bound;
-                need_coarsen = true;
-            }
-
-            next_delta_t = saved_dt;
-            break;
         }
 
         solution_old = solution;
+        halved = false;
+
         ++timestep_number;
 
-        auto start = std::chrono::high_resolution_clock::now();
+        start = std::chrono::high_resolution_clock::now();
         output();
         const double output_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                            std::chrono::high_resolution_clock::now() - start)
                                                            .count()) /
                                    1'000'000'000.0;
 
-        // Restore nominal delta_t after output() so the exported delta_t_field reflects step_dt.
-        delta_t = next_delta_t;
-
-        std::cout << "Timestep " << std::setw(3) << timestep_number << " | time = " << std::setw(5) << std::fixed
-                  << std::setprecision(3) << time << " | " << std::setw(2) << cg_iterations
-                  << " CG iterations | Assemble: " << assemble_time << "s | Solve: " << solve_time
-                  << "s | Output: " << output_time << "s\n";
-
-        if (need_coarsen && time < T - 1e-12) {
-            if (remesh(space_indicators, last_left_bound, last_right_bound, /*allow_refine=*/false,
-                       /*allow_coarsen=*/true)) {
-                std::cout << "Coarsened: " << mesh->n_global_active_cells() << " elements, "
-                          << dof_handler->n_dofs() << " DoFs\n";
-            }
-        }
+        pcout << "accepted | output=" << output_time << "s\n";
     }
 }

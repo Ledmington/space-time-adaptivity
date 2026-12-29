@@ -29,33 +29,19 @@ using namespace dealii;
 
 /**
  * Class managing the differential problem. The mesh-specific parts (mesh, finite element, remeshing) are left to the
- * subclasses HeatSimplex and HeatQuad.
+ * subclass HeatQuad.
  */
 class Heat {
    public:
     // Physical dimension (1D, 2D, 3D)
     static constexpr unsigned int dim = 2;
 
-    // Initial condition.
-    // Initial condition adapter from a user-provided callable to dealii::Function.
-    class FunctionU0 : public Function<dim> {
-       public:
-        explicit FunctionU0(const std::function<double(const Point<dim> &)> &u0_) : u0(u0_) {}
-
-        virtual double value(const Point<dim> &p, const unsigned int /*component*/ = 0) const override {
-            return u0(p);
-        }
-
-       private:
-        const std::function<double(const Point<dim> &)> &u0;
-    };
-
     // Constructor.
     Heat(const std::string &mesh_file_name_, const std::string &output_directory_name_, const unsigned int &r_,
          const double &T_, const double &theta_, const double &delta_t_, const double &mu_,
-         const std::function<double(const Point<dim> &, const double &)> &f_,
-         const std::function<double(const Point<dim> &)> &u0_, const double &alpha_, const double &tolerance_,
-         const double &omega_eta_, const double &omega_epsilon_, const double &omega_gamma_)
+         const std::function<double(const Point<dim> &)> &u0_,
+         const std::function<double(const Point<dim> &, const double &)> &f_, const double &alpha_,
+         const double &tolerance_, const double &omega_eta_, const double &omega_epsilon_, const double &omega_gamma_)
         : mesh_file_name(mesh_file_name_),
           output_directory_name(output_directory_name_),
           r(r_),
@@ -63,15 +49,18 @@ class Heat {
           theta(theta_),
           delta_t(delta_t_),
           mu(mu_),
-          f(f_),
           u0(u0_),
+          f(f_),
           alpha(alpha_),
           tolerance(tolerance_),
           omega_eta(omega_eta_),
           omega_epsilon(omega_epsilon_),
           omega_gamma(omega_gamma_),
           mpi_size(Utilities::MPI::n_mpi_processes(MPI_COMM_WORLD)),
-          mpi_rank(Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)) {}
+          mpi_rank(Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)),
+          pcout(std::cout, mpi_rank == 0) {}
+
+    virtual ~Heat() = default;
 
     // Run the time-dependent simulation.
     void run();
@@ -85,7 +74,7 @@ class Heat {
 
     // Adapts the mesh to the cellwise space error indicators (lower and upper are the bounds on their sum), then
     // calls setup_system() and moves solution_old onto the new mesh. Returns false if the mesh cannot change.
-    virtual bool remesh(const Vector<double> &indicators, const double &lower, const double &upper, bool allow_refine, bool allow_coarsen) = 0;
+    virtual bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) = 0;
 
     // Space component of the error estimator, also stored cellwise in eta_cells.
     double compute_eta_squared(Vector<double> &eta_cells) const;
@@ -141,26 +130,17 @@ class Heat {
     // Diffusion coefficient.
     const double mu;
 
+    // Initial condition.
+    const std::function<double(const Point<dim> &)> u0;
+
     // Forcing term.
     std::function<double(const Point<dim> &, const double &)> f;
 
     // Half-width of the error acceptance interval, defined in (4.2).
     const double alpha;
 
-    // Initial condition.
-    std::function<double(const Point<dim> &)> u0;
-
     // Relative error tolerance, defined in (4.2).
     const double tolerance;
-
-    // Safeguards for initial step bugs
-    static constexpr double grad_norm_floor = 1e-6;
-    static constexpr double dt_min = 1e-6;
-    static constexpr double dt_max = 0.02;
-    static constexpr unsigned int max_sub_iters = 10;
-    static constexpr unsigned int min_level = 0;
-    static constexpr unsigned int max_level = 8;
-    static constexpr types::global_dof_index max_dofs = 50000;
 
     // Weights of the error estimators in the adaptive algorithm.
     const double omega_eta;
@@ -188,7 +168,7 @@ class Heat {
     // Mapping from the reference cell.
     std::unique_ptr<Mapping<dim>> mapping;
 
-    // DoF handler (a pointer, so that a remesh can swap in a new one).
+    // DoF handler.
     std::unique_ptr<DoFHandler<dim>> dof_handler;
 
     // Hanging node constraints (empty without local refinement).
@@ -211,29 +191,9 @@ class Heat {
 
     // (time, .pvtu file) of every output so far, for the .pvd file.
     std::vector<std::pair<double, std::string>> pvd_records;
-};
 
-/**
- * Triangles from any mesh file, refined and coarsened only globally: the whole mesh is rebuilt from the file mesh
- * refined `level` times. Every process stores the whole mesh (parallel::shared::Triangulation) and owns a part of it.
- */
-class HeatSimplex : public Heat {
-   public:
-    using Heat::Heat;
-
-   protected:
-    void create_mesh() override;
-    void create_fe() override;
-    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper, bool allow_refine,
-                bool allow_coarsen) override;
-    // The file mesh refined globally `level` times, partitioned among the processes.
-    std::unique_ptr<parallel::TriangulationBase<dim>> build_mesh(const unsigned int &level) const;
-
-    // Mesh read from the file (refinement level 0).
-    Triangulation<dim> mesh_coarse;
-
-    // Current number of global refinements of mesh_coarse.
-    unsigned int level = 0;
+    // Output stream for process 0.
+    ConditionalOStream pcout;
 };
 
 /**
@@ -247,8 +207,7 @@ class HeatQuad : public Heat {
    protected:
     void create_mesh() override;
     void create_fe() override;
-    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper, bool allow_refine,
-                bool allow_coarsen) override;
+    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) override;
 };
 
 #endif

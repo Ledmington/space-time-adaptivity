@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Check formatting
+    runs-on: ubuntu-24.04
+    container:
+      # Same image as the local amsc_mk_2025.sif, pinned by digest (tag: 2025).
+      image: quay.io/pjbaioni/amsc_mk@sha256:714cbeb86ba2ca513e6b9c00d16f54aecf3fed59503db48c3fcc76b282690b98
+      options: --user root
+    steps:
+      - uses: actions/checkout@v7
+      - run: clang-format --style=file --dry-run --Werror src/*.cpp src/*.hpp
+
+  build:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      # Same image as the local amsc_mk_2025.sif, pinned by digest (tag: 2025).
+      image: quay.io/pjbaioni/amsc_mk@sha256:714cbeb86ba2ca513e6b9c00d16f54aecf3fed59503db48c3fcc76b282690b98
+      options: --user root
+    defaults:
+      run:
+        # Interactive (-i), because /u/sw/etc/bash.bashrc does nothing otherwise.
+        shell: bash -ieo pipefail {0}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build (Debug)
+        run: |
+          source /u/sw/etc/bash.bashrc
+          module load gcc-glibc dealii
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j $(nproc) -- all
+      - name: Run a short simulation
+        timeout-minutes: 5
+        env:
+          # The container runs as root.
+          OMPI_ALLOW_RUN_AS_ROOT: 1
+          OMPI_ALLOW_RUN_AS_ROOT_CONFIRM: 1
+        run: |
+          source /u/sw/etc/bash.bashrc
+          module load gcc-glibc dealii
+          # nproc counts hardware threads, but by default mpirun allows only one process per physical core
+          mpirun --oversubscribe -n $(nproc) build/main \
+            -i mesh/square-10.msh \
+            --forcing forcing_project \
+            --end-time 0.05 \
+            --tolerance 0.5 \
+            --mu 1.0
+
+  report:
+    name: Compile report
+    runs-on: ubuntu-24.04
+    container: ghcr.io/xu-cheng/texlive-full:latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: latexmk -pdf -interaction=nonstopmode -halt-on-error -jobname=report main.tex
+        working-directory: doc/report
+      - uses: actions/upload-artifact@v7
+        with:
+          name: report
+          path: doc/report/report.pdf
+          if-no-files-found: error
+
+  presentation:
+    name: Compile presentation
+    runs-on: ubuntu-24.04
+    container: ghcr.io/xu-cheng/texlive-full:latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: latexmk -pdf -interaction=nonstopmode -halt-on-error -jobname=presentation main.tex
+        working-directory: doc/presentation
+      - uses: actions/upload-artifact@v7
+        with:
+          name: presentation
+          path: doc/presentation/presentation.pdf
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [format, build, report, presentation]
+    runs-on: ubuntu-24.04
+    concurrency: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pdf
+          merge-multiple: true
+      - name: Publish the next release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh release list --limit 1000 --json tagName --jq '[.[].tagName | tonumber?] | max // 0')
+          number=$((last + 1))
+          git archive --format=zip --prefix="space-time-adaptivity-$number/" -o "space-time-adaptivity-$number.zip" HEAD
+          gh release create "$number" --target "$GITHUB_SHA" --title "$number" --notes "Commit $GITHUB_SHA" \
+            "space-time-adaptivity-$number.zip" pdf/report.pdf pdf/presentation.pdf

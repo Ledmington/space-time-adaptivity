@@ -8,7 +8,7 @@
 %
 % Copyright 2021 Politecnico di Milano, Italy. Inc. All rights reserved.
 
-\documentclass[11pt,a4paper,twocolumn]{article}
+\documentclass[11pt,a4paper]{article}
 
 %------------------------------------------------------------------------------
 %	REQUIRED PACKAGES AND  CONFIGURATIONS
@@ -131,26 +131,53 @@
 Given the heat equation:
 \begin{equation}
     \begin{cases}
-    \frac{\partial u}{\partial t} - \nabla \cdot (\mu \nabla u) = f & \text{in } \Omega \times (0, T), \\
-    \mu \nabla u \cdot n = 0 & \text{on } \partial \Omega \times (0, T), \\
-    u = 0 & \text{in } \Omega \times \{ 0 \}
-\end{cases}
+        \frac{\partial u}{\partial t} - \nabla \cdot (\mu \nabla u) = f & \text{in } \Omega \times (0, T), \\
+        \mu \nabla u \cdot n = 0 & \text{on } \partial \Omega \times (0, T), \\
+        u = 0 & \text{in } \Omega \times \{ 0 \}
+    \end{cases}
 \end{equation}
 
 with $\mu = 1$. The forcing term $f$ is a sequence of impulses, localized in space and time, defined by the following expressions:
 
 \begin{equation}
     \begin{aligned}
-    f(x,t) &= g(t) \cdot h(x), \\
-    g(t) &= \frac{\exp (-a \cos (2 N \pi t))}{\exp (a)} , \\
-    h(x) &= \exp \left(- \frac{(x - x_0)^2}{\sigma^2} \right) ,
+        f(x,t) &= g(t) \cdot h(x), \\
+        g(t) &= \frac{\exp (-a \cos (2 N \pi t))}{\exp (a)} , \\
+        h(x) &= \exp \left(- \frac{(x - x_0)^2}{\sigma^2} \right) ,
     \end{aligned}
 \end{equation}
 
 with $a > 0$, $N \in \mathbb{N}$, $x_0 \in \Omega$ and $\sigma > 0$.
 
 \subsection{Weak formulation}
-TODO
+
+In order to obtain the weak formulation of the problem, we first need to define a test function $v \in V$, with $V = H^1(\Omega)$. Then, we multiply both sides by such function:
+
+\begin{equation}
+    \frac{\partial u}{\partial t} v - \nabla \cdot (\mu \nabla u) v = f v
+\end{equation}
+
+Then, we integrate both sides over the whole domain:
+
+\begin{equation}
+    \int_\Omega \frac{\partial u}{\partial t} v - \int_\Omega \nabla \cdot (\mu \nabla u) v = \int_\Omega f v
+\end{equation}
+
+Then, we apply Green's formula:
+
+\begin{equation}
+    \int_\Omega \frac{\partial u}{\partial t} v + \int_\Omega \mu \nabla u \cdot \nabla v - \int_{\partial \Omega} \mu (\nabla u \cdot \overrightarrow{n}) v = \int_\Omega f v
+\end{equation}
+
+Since, the problem has homogeneous Neumann conditions, we can remove the integral over domain boundary and obtain the weak formulation:
+
+\begin{tcolorbox}[title=Weak Formulation,colback=white,colframe=black]
+    Find, for all $t \in (0,T]$, for all $v \in V$, $u \in V$ such that
+    \[
+    \int_\Omega \frac{\partial u}{\partial t} v + \int_\Omega \mu \nabla u \cdot \nabla v = \int_\Omega f v \qquad \text{in } \Omega \times (0, T)
+    \]
+    with initial conditions $u = 0$ in $\Omega \times {0}$.
+\end{tcolorbox}
 
 \subsection{Galerkin formulation}
 TODO
