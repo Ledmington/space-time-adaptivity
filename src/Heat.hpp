@@ -104,7 +104,7 @@ class Heat {
     size_t solve_linear_system();
 
     // Output. cell_marks is the result of mark_cells().
-    void output(const Vector<float> &cell_marks);
+    void output(const Vector<float> &cell_marks, const double &estimated_relative_error);
 
     // Name of the mesh.
     const std::string mesh_file_name;

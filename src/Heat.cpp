@@ -186,7 +186,7 @@ size_t Heat::solve_linear_system() {
     return solver_control.last_step();
 }
 
-void Heat::output(const Vector<float> &cell_marks) {
+void Heat::output(const Vector<float> &cell_marks, const double &estimated_relative_error) {
     DataOut<dim> data_out;
 
     data_out.add_data_vector(*dof_handler, solution, "solution");
@@ -202,6 +202,11 @@ void Heat::output(const Vector<float> &cell_marks) {
     data_out.add_data_vector(delta_t_field, "delta_t");
 
     data_out.add_data_vector(cell_marks, "refinement_mark");
+
+    // Estimated relative error (4.1) from time 0 to the current time, constant on the mesh.
+    Vector<float> error_field(mesh->n_active_cells());
+    error_field = static_cast<float>(estimated_relative_error);
+    data_out.add_data_vector(error_field, "estimated_relative_error");
 
     data_out.build_patches(*mapping);
 
@@ -407,7 +412,7 @@ void Heat::run() {
         timestep_number = 0;
 
         // Output initial condition. No error estimate yet: all cells are marked as OK.
-        output(Vector<float>(mesh->n_active_cells()));
+        output(Vector<float>(mesh->n_active_cells()), 0.0);
     }
 
     pcout << "===============================================" << std::endl;
@@ -417,6 +422,10 @@ void Heat::run() {
 
     // Whether the time step was already halved while computing the current step.
     bool halved = false;
+
+    // Numerator and denominator (squared) of the estimated relative error (4.1), summed over the accepted steps.
+    double estimated_error_squared = 0.0;
+    double total_grad_norm_squared = 0.0;
 
     // Time-stepping loop.
     while (time < T - 0.5 * delta_t) {
@@ -448,19 +457,26 @@ void Heat::run() {
         const double time_error_estimate = 0.5 * omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
         const double space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
 
+        // Estimated relative error (4.1) from time 0 to the current time, as if this step were accepted.
+        const double grad_norm_squared = compute_grad_norm_squared();
+        const double step_error_squared = omega_eta * eta_n_2 + omega_epsilon * epsilon_n_2 + omega_gamma * gamma_n_2;
+        const double estimated_relative_error =
+            std::sqrt((estimated_error_squared + step_error_squared) / (total_grad_norm_squared + grad_norm_squared));
+
         // Compute left-bound (lower-bound) and right-bound (upper-bound)
         // Not in the paper: the gradient norm is never taken smaller than min_gradient. Fixes problems with constant
         // initial conditions. An alternative fix would be to skip the time error estimates at the very first steps.
         constexpr double min_gradient = 1.0e-4;
-        const double grad_norm_squared = std::max(compute_grad_norm_squared(), delta_t * min_gradient * min_gradient);
-        const double left_bound = (1.0 - alpha) * (1.0 - alpha) * tolerance * tolerance * grad_norm_squared;
-        const double right_bound = (1.0 + alpha) * (1.0 + alpha) * tolerance * tolerance * grad_norm_squared;
+        const double reference_squared = std::max(grad_norm_squared, delta_t * min_gradient * min_gradient);
+        const double left_bound = (1.0 - alpha) * (1.0 - alpha) * tolerance * tolerance * reference_squared;
+        const double right_bound = (1.0 + alpha) * (1.0 + alpha) * tolerance * tolerance * reference_squared;
 
         pcout << "timestep " << std::setw(4) << timestep_number << std::fixed << std::setprecision(6)
               << " | time=" << time << std::scientific << std::setprecision(3) << " | eta^2=" << eta_n_2
-              << " | epsilon^2=" << epsilon_n_2 << " | gamma^2=" << gamma_n_2 << " | bounds=[" << left_bound << ", "
-              << right_bound << "] | assemble=" << std::fixed << assemble_time << "s | solve=" << solve_time << "s ("
-              << std::setw(3) << cg_iterations << " CG iterations) | ";
+              << " | epsilon^2=" << epsilon_n_2 << " | gamma^2=" << gamma_n_2
+              << " | e.r.e.=" << estimated_relative_error << " | bounds=[" << left_bound << ", " << right_bound
+              << "] | assemble=" << std::fixed << assemble_time << "s | solve=" << solve_time << "s (" << std::setw(3)
+              << cg_iterations << " CG iterations) | ";
 
         // After a halving, never double again: the doubled time step was already rejected as too large, so retrying it
         // would loop forever. Keep the halved one, even if its error is below the lower bound.
@@ -496,11 +512,13 @@ void Heat::run() {
 
         solution_old = solution;
         halved = false;
+        estimated_error_squared += step_error_squared;
+        total_grad_norm_squared += grad_norm_squared;
 
         ++timestep_number;
 
         start = std::chrono::high_resolution_clock::now();
-        output(mark_cells(space_indicators, left_bound, right_bound));
+        output(mark_cells(space_indicators, left_bound, right_bound), estimated_relative_error);
         const double output_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                            std::chrono::high_resolution_clock::now() - start)
                                                            .count()) /
