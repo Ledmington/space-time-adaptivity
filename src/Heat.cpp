@@ -387,7 +387,10 @@ void Heat::run() {
         const double space_error_estimate = omega_eta * eta_n_2 + 0.5 * omega_epsilon * epsilon_n_2;
 
         // Compute left-bound (lower-bound) and right-bound (upper-bound)
-        const double grad_norm_squared = compute_grad_norm_squared();
+        // Not in the paper: the gradient norm is never taken smaller than min_gradient. Fixes problems with constant
+        // initial conditions. An alternative fix would be to skip the time error estimates at the very first steps.
+        constexpr double min_gradient = 1.0e-4;
+        const double grad_norm_squared = std::max(compute_grad_norm_squared(), delta_t * min_gradient * min_gradient);
         const double left_bound = (1.0 - alpha) * (1.0 - alpha) * tolerance * tolerance * grad_norm_squared;
         const double right_bound = (1.0 + alpha) * (1.0 + alpha) * tolerance * tolerance * grad_norm_squared;
 
