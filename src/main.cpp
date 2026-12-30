@@ -330,14 +330,7 @@ int main(int argc, char *argv[]) {
     out << " omega_gamma    : " << omega_gamma << "\n";
     out << "===============================================\n";
 
-    const auto u0 = [&domain_bounding_box](const Point<dim> &x) {
-        const Point<dim> x_unit = domain_bounding_box.real_to_unit(x);
-        double value = 1.0;
-        for (unsigned int i = 0; i < dim; ++i) {
-            value *= 4.0 * std::pow(x_unit[i] * (1.0 - x_unit[i]), 2);
-        }
-        return value;
-    };
+    const auto u0 = [](const Point<dim> &) { return 0.0; };
 
     // Time forcing component
     const auto g = [a, N](const double &t) { return std::exp(-a * std::cos(2.0 * N * M_PI * t)) / std::exp(a); };
