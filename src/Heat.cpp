@@ -412,7 +412,8 @@ void Heat::run() {
         timestep_number = 0;
 
         // Output initial condition. No error estimate yet: all cells are marked as OK.
-        output(Vector<float>(mesh->n_active_cells()), 0.0);
+        // The relative error is undefined here: 1 (100%) is a placeholder .
+        output(Vector<float>(mesh->n_active_cells()), 1.0);
     }
 
     pcout << "===============================================" << std::endl;
