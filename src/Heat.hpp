@@ -1,6 +1,7 @@
 #ifndef HEAT_HPP
 #define HEAT_HPP
 
+#include <deal.II/base/conditional_ostream.h>
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/distributed/tria_base.h>
 #include <deal.II/dofs/dof_handler.h>

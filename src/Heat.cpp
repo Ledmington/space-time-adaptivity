@@ -4,10 +4,8 @@
 
 #include <chrono>
 
-#include <algorithm>
-
 void Heat::setup() {
-    std::cout << "===============================================" << std::endl;
+    pcout << "===============================================" << std::endl;
 
     // Create the mesh.
     {
@@ -16,7 +14,7 @@ void Heat::setup() {
         pcout << "  Number of elements = " << mesh->n_global_active_cells() << std::endl;
     }
 
-    std::cout << "-----------------------------------------------" << std::endl;
+    pcout << "-----------------------------------------------" << std::endl;
 
     // Initialize the finite element space.
     {
@@ -27,7 +25,7 @@ void Heat::setup() {
         pcout << "  Quadrature points per cell = " << quadrature->size() << std::endl;
     }
 
-    std::cout << "-----------------------------------------------" << std::endl;
+    pcout << "-----------------------------------------------" << std::endl;
 
     // Initialize the DoF handler.
     {
@@ -37,7 +35,7 @@ void Heat::setup() {
         pcout << "  Number of DoFs = " << dof_handler->n_dofs() << std::endl;
     }
 
-    std::cout << "-----------------------------------------------" << std::endl;
+    pcout << "-----------------------------------------------" << std::endl;
 
     // Initialize the linear system.
     {
@@ -330,7 +328,7 @@ void Heat::run() {
         output();
     }
 
-    std::cout << "===============================================" << std::endl;
+    pcout << "===============================================" << std::endl;
 
     Vector<double> eta_cells;
     Vector<double> epsilon_cells;

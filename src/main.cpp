@@ -372,20 +372,7 @@ int main(int argc, char *argv[]) {
     HeatQuad problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, u0, f, alpha, tolerance,
                      omega_eta, omega_epsilon, omega_gamma);
 
-    std::unique_ptr<Heat> problem;
-    if (mesh_serial.all_reference_cells_are_simplex()) {
-        std::cout << "Triangle mesh: global refinement and coarsening\n";
-        problem = std::make_unique<HeatSimplex>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f,
-                                                u0, alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
-    } else if (mesh_serial.all_reference_cells_are_hyper_cube()) {
-        std::cout << "Quadrilateral mesh: local refinement and coarsening (p4est)\n";
-        problem = std::make_unique<HeatQuad>(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, f,
-                                             u0, alpha, tolerance, omega_eta, omega_epsilon, omega_gamma);
-    } else {
-        return 1;
-    }
-
-    problem->run();
+    problem.run();
 
     return 0;
 }
