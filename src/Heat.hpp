@@ -77,6 +77,10 @@ class Heat {
     // calls setup_system() and moves solution_old onto the new mesh. Returns false if the mesh cannot change.
     virtual bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) = 0;
 
+    // What each locally owned cell wants, given its space error indicator and the bounds on their sum:
+    // 1 = refine, -1 = coarsen, 0 = OK.
+    Vector<float> mark_cells(const Vector<double> &indicators, const double &lower, const double &upper) const;
+
     // Space component of the error estimator, also stored cellwise in eta_cells.
     double compute_eta_squared(Vector<double> &eta_cells) const;
 
@@ -101,8 +105,8 @@ class Heat {
     // System solution.
     size_t solve_linear_system();
 
-    // Output.
-    void output();
+    // Output. cell_marks is the result of mark_cells().
+    void output(const Vector<float> &cell_marks);
 
     // Name of the mesh.
     const std::string mesh_file_name;

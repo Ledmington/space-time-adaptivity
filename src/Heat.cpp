@@ -164,7 +164,7 @@ size_t Heat::solve_linear_system() {
     return solver_control.last_step();
 }
 
-void Heat::output() {
+void Heat::output(const Vector<float> &cell_marks) {
     DataOut<dim> data_out;
 
     data_out.add_data_vector(*dof_handler, solution, "solution");
@@ -178,6 +178,8 @@ void Heat::output() {
     Vector<float> delta_t_field(mesh->n_active_cells());
     delta_t_field = static_cast<float>(delta_t);
     data_out.add_data_vector(delta_t_field, "delta_t");
+
+    data_out.add_data_vector(cell_marks, "refinement_mark");
 
     data_out.build_patches(*mapping);
 
@@ -199,6 +201,24 @@ void Heat::output() {
         std::ofstream pvd_file(output_folder + output_file_name + ".pvd");
         DataOutBase::write_pvd_record(pvd_file, pvd_records);
     }
+}
+
+Vector<float> Heat::mark_cells(const Vector<double> &indicators, const double &lower, const double &upper) const {
+    // Equidistribution: each cell should carry 1/N of the bounds on the total estimate.
+    const double n_cells = static_cast<double>(mesh->n_global_active_cells());
+    Vector<float> marks(mesh->n_active_cells());
+    for (const auto &cell : mesh->active_cell_iterators()) {
+        if (!cell->is_locally_owned()) {
+            continue;
+        }
+        const unsigned int i = cell->active_cell_index();
+        if (indicators[i] > upper / n_cells) {
+            marks[i] = 1.0f;
+        } else if (indicators[i] < lower / n_cells) {
+            marks[i] = -1.0f;
+        }
+    }
+    return marks;
 }
 
 double Heat::compute_eta_squared(Vector<double> &eta_cells) const {
@@ -324,8 +344,8 @@ void Heat::run() {
         time = 0.0;
         timestep_number = 0;
 
-        // Output initial condition.
-        output();
+        // Output initial condition. No error estimate yet: all cells are marked as OK.
+        output(Vector<float>(mesh->n_active_cells()));
     }
 
     pcout << "===============================================" << std::endl;
@@ -395,11 +415,11 @@ void Heat::run() {
             continue;
         }
 
-        if (space_error_estimate < left_bound || space_error_estimate > right_bound) {
-            // Cellwise contributions to space_error_estimate.
-            Vector<double> space_indicators(eta_cells.size());
-            space_indicators.add(omega_eta, eta_cells, 0.5 * omega_epsilon, epsilon_cells);
+        // Cellwise contributions to space_error_estimate.
+        Vector<double> space_indicators(eta_cells.size());
+        space_indicators.add(omega_eta, eta_cells, 0.5 * omega_epsilon, epsilon_cells);
 
+        if (space_error_estimate < left_bound || space_error_estimate > right_bound) {
             // Reject only if the mesh can change; otherwise accept the step as it is.
             if (remesh(space_indicators, left_bound, right_bound)) {
                 time -= delta_t;  // u_h^{n-1} was moved onto the new mesh
@@ -415,7 +435,7 @@ void Heat::run() {
         ++timestep_number;
 
         start = std::chrono::high_resolution_clock::now();
-        output();
+        output(mark_cells(space_indicators, left_bound, right_bound));
         const double output_time = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                            std::chrono::high_resolution_clock::now() - start)
                                                            .count()) /

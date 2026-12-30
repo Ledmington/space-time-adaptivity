@@ -24,16 +24,15 @@ void HeatQuad::create_fe() {
 }
 
 bool HeatQuad::remesh(const Vector<double> &indicators, const double &lower, const double &upper) {
-    // Equidistribution: each cell should carry 1/N of the bounds on the total estimate.
-    const double n_cells = static_cast<double>(mesh->n_global_active_cells());
+    const Vector<float> marks = mark_cells(indicators, lower, upper);
     for (const auto &cell : mesh->active_cell_iterators()) {
         if (!cell->is_locally_owned()) {
             continue;
         }
-        const double indicator = indicators[cell->active_cell_index()];
-        if (indicator > upper / n_cells) {
+        const float mark = marks[cell->active_cell_index()];
+        if (mark > 0) {
             cell->set_refine_flag();
-        } else if (indicator < lower / n_cells) {
+        } else if (mark < 0) {
             cell->set_coarsen_flag();
         }
     }
