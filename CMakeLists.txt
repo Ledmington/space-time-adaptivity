@@ -3,5 +3,5 @@ project(space_time_adaptivity LANGUAGES CXX)
 
 include(cmake-common.cmake)
 
-add_executable(main src/main.cpp src/Heat.cpp src/HeatQuad.cpp)
+add_executable(main src/main.cpp src/Heat.cpp)
 deal_ii_setup_target(main)

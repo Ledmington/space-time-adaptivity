@@ -1,8 +1,30 @@
 #include "Heat.hpp"
 
+#include <deal.II/distributed/solution_transfer.h>
+#include <deal.II/distributed/tria.h>
+#include <deal.II/fe/fe_q.h>
+#include <deal.II/fe/mapping_q.h>
 #include <deal.II/numerics/error_estimator.h>
 
 #include <chrono>
+
+void Heat::create_mesh() {
+    mesh = std::make_unique<parallel::distributed::Triangulation<dim>>(MPI_COMM_WORLD);
+
+    // Every process reads the whole coarse mesh; p4est then distributes its refinements.
+    GridIn<dim> grid_in;
+    grid_in.attach_triangulation(*mesh);
+
+    std::ifstream mesh_file(mesh_file_name);
+    grid_in.read_msh(mesh_file);
+}
+
+void Heat::create_fe() {
+    fe = std::make_unique<FE_Q<dim>>(r);
+    quadrature = std::make_unique<QGauss<dim>>(r + 1);
+    face_quadrature = std::make_unique<QGauss<dim - 1>>(r + 1);
+    mapping = std::make_unique<MappingQ<dim>>(1);
+}
 
 void Heat::setup() {
     pcout << "===============================================" << std::endl;
@@ -219,6 +241,46 @@ Vector<float> Heat::mark_cells(const Vector<double> &indicators, const double &l
         }
     }
     return marks;
+}
+
+// Returns true if the mesh actually changed, false otherwise
+bool Heat::remesh(const Vector<double> &indicators, const double &lower, const double &upper) {
+    const Vector<float> marks = mark_cells(indicators, lower, upper);
+    for (const auto &cell : mesh->active_cell_iterators()) {
+        if (!cell->is_locally_owned()) {
+            continue;
+        }
+        const float mark = marks[cell->active_cell_index()];
+        if (mark > 0) {
+            cell->set_refine_flag();
+        } else if (mark < 0) {
+            cell->set_coarsen_flag();
+        }
+    }
+
+    // Drops the coarsen flags that cannot be applied (level 0 cells, incomplete families).
+    mesh->prepare_coarsening_and_refinement();
+    unsigned int n_flagged = 0;
+    for (const auto &cell : mesh->active_cell_iterators()) {
+        if (cell->is_locally_owned() && (cell->refine_flag_set() || cell->coarsen_flag_set())) {
+            ++n_flagged;
+        }
+    }
+    if (Utilities::MPI::sum(n_flagged, MPI_COMM_WORLD) == 0) {
+        return false;
+    }
+
+    parallel::distributed::SolutionTransfer<dim, TrilinosWrappers::MPI::Vector> transfer(*dof_handler);
+    transfer.prepare_for_coarsening_and_refinement(solution_old);
+    mesh->execute_coarsening_and_refinement();
+    dof_handler->distribute_dofs(*fe);
+
+    setup_system();
+    transfer.interpolate(solution_owned);
+    constraints.distribute(solution_owned);
+    solution_old = solution_owned;
+
+    return true;
 }
 
 double Heat::compute_eta_squared(Vector<double> &eta_cells) const {

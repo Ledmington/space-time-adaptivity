@@ -362,8 +362,8 @@ int main(int argc, char *argv[]) {
         f = forcing_paper;
     }
 
-    HeatQuad problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, u0, f, alpha, tolerance,
-                     omega_eta, omega_epsilon, omega_gamma);
+    Heat problem(mesh_file_name, output_directory_name, degree, T, theta, delta_t, mu, u0, f, alpha, tolerance,
+                 omega_eta, omega_epsilon, omega_gamma);
 
     problem.run();
 

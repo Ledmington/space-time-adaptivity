@@ -29,8 +29,8 @@
 using namespace dealii;
 
 /**
- * Class managing the differential problem. The mesh-specific parts (mesh, finite element, remeshing) are left to the
- * subclass HeatQuad.
+ * Class managing the differential problem, on quadrilaterals with local refinement and coarsening (hanging nodes),
+ * distributed with p4est through parallel::distributed::Triangulation.
  */
 class Heat {
    public:
@@ -61,21 +61,19 @@ class Heat {
           mpi_rank(Utilities::MPI::this_mpi_process(MPI_COMM_WORLD)),
           pcout(std::cout, mpi_rank == 0) {}
 
-    virtual ~Heat() = default;
-
     // Run the time-dependent simulation.
     void run();
 
-   protected:
+   private:
     // Builds the initial mesh from mesh_file_name.
-    virtual void create_mesh() = 0;
+    void create_mesh();
 
     // Builds fe, quadrature, face_quadrature and mapping.
-    virtual void create_fe() = 0;
+    void create_fe();
 
     // Adapts the mesh to the cellwise space error indicators (lower and upper are the bounds on their sum), then
     // calls setup_system() and moves solution_old onto the new mesh. Returns false if the mesh cannot change.
-    virtual bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) = 0;
+    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper);
 
     // What each locally owned cell wants, given its space error indicator and the bounds on their sum:
     // 1 = refine, -1 = coarsen, 0 = OK.
@@ -199,20 +197,6 @@ class Heat {
 
     // Output stream for process 0.
     ConditionalOStream pcout;
-};
-
-/**
- * Quadrilaterals with local refinement and coarsening (hanging nodes), distributed with p4est through
- * parallel::distributed::Triangulation.
- */
-class HeatQuad : public Heat {
-   public:
-    using Heat::Heat;
-
-   protected:
-    void create_mesh() override;
-    void create_fe() override;
-    bool remesh(const Vector<double> &indicators, const double &lower, const double &upper) override;
 };
 
 #endif
