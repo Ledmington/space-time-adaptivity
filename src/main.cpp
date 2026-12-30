@@ -3,6 +3,7 @@
 #include <deal.II/base/mpi.h>
 
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <string_view>
 #include <system_error>
@@ -38,6 +39,8 @@ void print_usage(std::ostream &out, const char *program_name) {
 }
 
 int main(int argc, char *argv[]) {
+    const auto start = std::chrono::steady_clock::now();
+
     Utilities::MPI::MPI_InitFinalize mpi_init(argc, argv);
 
     // Only rank 0 prints messages, to avoid one copy per process.
@@ -366,6 +369,9 @@ int main(int argc, char *argv[]) {
                  omega_eta, omega_epsilon, omega_gamma);
 
     problem.run();
+
+    const std::chrono::duration<double> wall_time = std::chrono::steady_clock::now() - start;
+    out << "Total execution time: " << std::fixed << std::setprecision(3) << wall_time.count() << "s\n";
 
     return 0;
 }
