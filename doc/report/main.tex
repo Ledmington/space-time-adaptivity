@@ -85,6 +85,7 @@
 %----------------------------------------------------------------------------
 %	ADD YOUR DEFINITIONS AND COMMANDS (be careful of existing commands)
 %----------------------------------------------------------------------------
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{TODO:} #1}}
 
 
 % Do not change Configuration_files/config.tex file unless you really know what you are doing. 
@@ -172,15 +173,104 @@ Then, we apply Green's formula:
 Since, the problem has homogeneous Neumann conditions, we can remove the integral over domain boundary and obtain the weak formulation:
 
 \begin{tcolorbox}[title=Weak Formulation,colback=white,colframe=black]
-    Find, for all $t \in (0,T]$, for all $v \in V$, $u \in V$ such that
-    \[
-    \int_\Omega \frac{\partial u}{\partial t} v + \int_\Omega \mu \nabla u \cdot \nabla v = \int_\Omega f v \qquad \text{in } \Omega \times (0, T)
-    \]
-    with initial conditions $u = 0$ in $\Omega \times {0}$.
+    Find $u \in V$ such that
+    \begin{equation}
+        \int_\Omega \frac{\partial u}{\partial t} v + \int_\Omega \mu \nabla u \cdot \nabla v = \int_\Omega f v \qquad \text{in } \Omega \times (0, T)
+        \label{eq:weak-formulation}
+    \end{equation}
+    $\forall v \in V$, $\forall t \in (0,T]$ with $T \in \Re > 0$, with initial conditions $u = 0$ in $\Omega \times \{0\}$, with $V = H^1(\Omega)$.
 \end{tcolorbox}
 
-\subsection{Galerkin formulation}
-TODO
+\todo{do we need to bring Neumann along?}
+
+\subsection{Lax-Milgram}
+
+We can rewrite~\eqref{eq:weak-formulation} as:
+
+\begin{equation}
+    \int_\Omega \frac{\partial u}{\partial t} v + a(u,v)=F(v)
+\end{equation}
+
+with $a(u,v)=\int_\Omega \mu \nabla u \cdot \nabla v$ and $F(v)=\int_\Omega f v$.
+
+Then, we proceed to prove the Lax-Milgram lemma's hypotheses:
+\begin{itemize}
+    \item $a(\cdot,\cdot)$ is bilinear since:
+    \begin{equation}
+        a(\alpha x+\beta y,v) = \alpha a(x,v) + \beta a(y,v) \qquad \forall \alpha,\beta \in \Re, \forall x,y \in V
+    \end{equation}
+    \begin{equation}
+        a(u,\alpha x+\beta y) = \alpha a(u,x) + \beta a(u,y) \qquad \forall \alpha,\beta \in \Re, \forall x,y \in V
+    \end{equation}
+    \todo{can we write this better?}
+    \item $F(\cdot)$ is linear since:
+    \begin{equation}
+        F(\alpha x + \beta y) = \alpha F(x) + \beta F(y) \qquad \forall \alpha,\beta \in \Re, \forall x,y \in V
+    \end{equation}
+    \todo{can we write this better?}
+    \item $a(\cdot,\cdot)$ is continuous with constant $M_a \ge \mu > 0$
+    \item $a(\cdot,\cdot)$ is coercive with constant $0 < \alpha \le \mu$
+    \item $F(\cdot)$ is continuous for $M_F \ge ||f||_{L^2(\Omega)} > 0$. So, we get that $f \in L^2(\Omega)$ and also that:
+    \[
+        ||f||_{L^2(\Omega)} = \left( \int_\Omega |g(t)h(x)|^2 \right)^{\frac{1}{2}} = g(t) \left( \int_\Omega e^{-\frac{2(x-x_0)^2}{\sigma^2}} \right)^{\frac{1}{2}}
+    \]
+    Since we know that $\Omega \subseteq \Re^d$ (with $d \in \mathcal{N} > 0$ being the number of dimensions of the domain) and $\int_{\Re^d} e^{-\frac{2(x-x_0)^2}{\sigma^2}} = \left( \frac{\pi \sigma^2}{2} \right)^{\frac{d}{2}}$, we have that:
+    \[
+        M_F \ge g(t) \left( \frac{\pi \sigma^2}{2} \right)^{\frac{d}{4}} > 0
+    \]
+    Now, $\left( \frac{\pi \sigma^2}{2} \right)^{\frac{d}{4}} > 0$ is true only for $\sigma \ne 0$, but the problem's original statement narrows it down to $\sigma > 0$. Moreover, $g(t) > 0 \ \forall t \in \Re$. For these reasons, we can say that $F(\cdot)$ is continuous for any $\sigma > 0$.
+    \todo{is this rigorous enough?}
+\end{itemize}
+
+So, following from Lax-Milgram's lemma, we can say that the problem~\eqref{eq:weak-formulation} is well-posed for $\mu > 0$.
+
+\todo{write better (without an item list)}
+
+\subsection{Semi-discrete formulation}
+
+We use first-degree finite elements to spatially approximate problem~\eqref{eq:weak-formulation}.
+Let us define $\mathcal{T}_h$, a triangulation of the domain $\Omega$ with $h$ being the largest cell's diameter.
+
+\begin{equation}
+    X_h^1 = \{ v_h \in C^0(\overline{\Omega}) : v_h \big|_K \in \mathcal{P}^1(K), \forall K \in \mathcal{T}_h\} \qquad V_h = \{ v_h \in X_h^1 \}
+\end{equation}
+
+Then, we approximate the solution as $u_h = \sum_{j=1}^N u_j(t) \varphi_j(x)$ and use $v_h = \varphi_i(x)$ for $i=1,2,\dots,N$. Substituting everything, we obtain:
+
+\begin{tcolorbox}[title=Semi-discrete Formulation,colback=white,colframe=black]
+    Find $u_h \in V_h$ such that
+    \begin{equation}
+        \sum_{j=1}^N \left[ \frac{\partial}{\partial t} \left( u_j(t)\varphi_j(x) \right) \varphi_i(x) \right] + \mu \sum_{j=1}^N u_j(t) \varphi_j'(x) \varphi_i'(x) = \sum_{j=1}^N f \varphi_i(x) \qquad \text{in } \Omega \times (0, T)
+        \label{eq:semi-discrete-formulation}
+    \end{equation}
+    $\forall v \in V$, $\forall t \in (0,T]$ with $T \in \Re > 0$, with initial conditions $u = 0$ in $\Omega \times \{0\}$, with $V = H^1(\Omega)$.
+\end{tcolorbox}
+
+\todo{fix the definitions}
+
+\subsection{Fully discrete formulation}
+
+\todo{time-discretization with backward Euler}
+
+\subsection{Considerations}
+
+We obtain the \textbf{stability} condition from Lax-Milgram lemma:
+
+\[
+    ||u||_V \le \frac{1}{\alpha} ||F||_{V'}
+\]
+
+We choose the coercivity constant $\alpha = \mu$:
+
+\begin{equation}
+    ||u||_{H^1{\Omega}} \le \frac{1}{\mu} ||f||_{L^2(\Omega)} ||v||_{H^1(\Omega)}
+\end{equation}
+
+We obtain the \textbf{convergence rate} as:
+
+\begin{equation}
+    ||u-u_h||_{H^1(\Omega)} \le C h |u|_{H^2(\Omega)}
+\end{equation}
 
 \section{The adaptive scheme}
 
